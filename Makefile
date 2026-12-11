@@ -1,6 +1,6 @@
 export THEOS_PACKAGE_SCHEME = rootless
 export ARCHS = arm64
-export TARGET = iphone:clang:latest:15.0
+export TARGET = iphone:clang:16.5:15.0
 
 INSTALL_TARGET_PROCESSES = SpringBoard CarPlayApp
 
@@ -9,7 +9,7 @@ include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = CarDeck
 
 CarDeck_FILES = \
-	src/Tweak.xm \
+	src/Tweak.x \
 	src/CDPreferences.m \
 	src/CDTelexEngine.m \
 	src/CDWelcomeOverlay.m \

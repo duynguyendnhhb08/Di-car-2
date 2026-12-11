@@ -42,8 +42,15 @@ jobs:
           THEOS_PACKAGE_SCHEME: rootless
           FINALPACKAGE: 1
         run: |
+          set -o pipefail
           make clean || true
-          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          if ! make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless messages=yes 2>&1 | tee /tmp/build.log; then
+            echo "=== BUILD FAILED — LAST 40 LINES ==="
+            tail -n 40 /tmp/build.log | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - name: Verify Rootless .deb metadata & layout
         run: |
