@@ -1,4 +1,4 @@
-name: Build CarDeck (.deb Rootless)
+name: Build CarDeck (.deb Rootless & .tipa TrollStore)
 
 on:
   push:
@@ -10,8 +10,8 @@ permissions:
   contents: write
 
 jobs:
-  build-rootless-deb:
-    name: Build iOS 15-16 Rootless .deb on macOS
+  build-all:
+    name: Build iOS 15-16 Rootless .deb & TrollStore .tipa on macOS
     runs-on: macos-15
 
     steps:
@@ -23,7 +23,7 @@ jobs:
           clang -fobjc-arc -framework Foundation src/CDTelexEngine.m tests/telex_test.m -o tests/telex_test
           ./tests/telex_test
 
-      - name: Install Theos dependencies (ldid, dpkg, xz)
+      - name: Install Theos & signing dependencies (ldid, dpkg, xz)
         run: |
           brew install ldid dpkg xz
 
@@ -37,7 +37,7 @@ jobs:
           tar -xf /tmp/iPhoneOS16.5.sdk.tar.xz -C "$THEOS/sdks"
           ls -la "$THEOS/sdks"
 
-      - name: Build CarDeck Rootless .deb package
+      - name: Build CarDeck Rootless .deb package (Sileo)
         env:
           THEOS_PACKAGE_SCHEME: rootless
           FINALPACKAGE: 1
@@ -45,7 +45,7 @@ jobs:
           set -o pipefail
           make clean || true
           if ! make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless messages=yes 2>&1 | tee /tmp/build.log; then
-            echo "=== BUILD FAILED — LAST 40 LINES ==="
+            echo "=== DEB BUILD FAILED — LAST 40 LINES ==="
             tail -n 40 /tmp/build.log | while IFS= read -r line; do
               echo "::error::$line"
             done
@@ -56,45 +56,54 @@ jobs:
         run: |
           DEB_FILE=$(ls -t packages/*.deb | head -n 1)
           echo "Built DEB: $DEB_FILE"
-          echo "DEB_FILE=$DEB_FILE" >> "$GITHUB_ENV"
           dpkg-deb -I "$DEB_FILE" | tee /tmp/deb-info.txt
           dpkg-deb -c "$DEB_FILE" | tee /tmp/deb-contents.txt
           for pattern in "Architecture: iphoneos-arm64" "var/jb/Library/MobileSubstrate/DynamicLibraries/CarDeck.dylib" "CarDeckPrefs.bundle/CarDeckPrefs" "CarDeckPrefs.plist"; do
             if ! grep -q "$pattern" /tmp/deb-info.txt /tmp/deb-contents.txt; then
               echo "::error::Missing expected entry: $pattern"
-              cat /tmp/deb-contents.txt | while IFS= read -r line; do echo "::notice::$line"; done
               exit 1
             fi
           done
 
-      - name: Upload .deb as GitHub Actions Artifact
+      - name: Build CarDeck TrollStore .tipa package (No Jailbreak)
+        run: |
+          set -o pipefail
+          chmod +x trollstore/build_tipa.sh
+          if ! bash trollstore/build_tipa.sh 2>&1 | tee /tmp/tipa-build.log; then
+            echo "=== TIPA BUILD FAILED — LAST 40 LINES ==="
+            tail -n 40 /tmp/tipa-build.log | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+      - name: Upload .deb & .tipa as GitHub Actions Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: CarDeck-rootless-deb
-          path: packages/*.deb
+          name: CarDeck-Sileo-and-TrollStore
+          path: |
+            packages/*.deb
+            packages/*.tipa
           retention-days: 90
 
-      - name: Publish GitHub Release with direct .deb download
+      - name: Publish GitHub Release with direct .deb & .tipa downloads
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: CarDeck v1.0.0 (iOS 15–16 Rootless · Suzuki XL7 10")
+          tag_name: v1.1.0
+          name: CarDeck v1.1.0 (Sileo Rootless .deb + TrollStore .tipa · Suzuki XL7 10")
           draft: false
           prerelease: false
           make_latest: true
-          files: packages/*.deb
+          files: |
+            packages/*.deb
+            packages/*.tipa
           body: |
-            ## CarDeck v1.0.0 — Tối ưu CarPlay 10 inch Suzuki XL7 (iOS 15–16 Rootless)
+            ## CarDeck v1.1.0 — Tối ưu CarPlay 10 inch Suzuki XL7
 
-            ### Tính năng chính
-            - **Mở YouTube & mọi ứng dụng trên CarPlay** (kiểu CarBridge, ép ngang tối ưu màn 10 inch)
-            - **Màn hình chào mừng** `"Chào mừng Di đến với xe của bạn"` khi mở xe / kết nối CarPlay (tùy chỉnh lời chào & thời lượng)
-            - **Bàn phím Tiếng Việt Telex cỡ lớn** + **Thanh dấu 1 chạm** (`Sắc`, `Huyền`, `Hỏi`, `Ngã`, `Nặng`, `Xóa dấu` + `ă â đ ê ô ơ ư`) + **Gợi ý tìm kiếm YouTube 1 chạm** (preset + gợi ý YouTube trực tiếp)
-            - **Menu Nhanh nổi** (điều khiển Media, chuyển nhanh YouTube / Bản đồ / Portal Mọi App, bật nhanh Chế độ lái đêm chống chói ban đêm)
-            - **Cài đặt Việt hóa đầy đủ** trong *Cài đặt → CarDeck (Suzuki XL7)*
-
-            ### Cách cài đặt qua Sileo (Dopamine / palera1n Rootless)
-            1. Tải file `.deb` bên dưới trực tiếp trên iPhone (Safari).
-            2. Mở file bằng **Chia sẻ → Sileo** (hoặc mở qua Filza → Sileo).
-            3. Nhấn **Get / Cài đặt → Confirm → Respring**.
-            4. Vào **Cài đặt → CarDeck (Suzuki XL7)** để tùy chỉnh theo ý thích.
+            ### Chọn phiên bản phù hợp với iPhone của bạn
+            1. **Bản TrollStore (`.tipa`) — KHÔNG CẦN JAILBREAK** (iOS 15.0–16.6.1 / 16.7 RC):
+               - Tải file `CarDeck-1.1.0-TrollStore.tipa` bằng Safari → **Chia sẻ → TrollStore** → cài đặt.
+               - Hiện icon **CarDeck** ngay trên màn hình CarPlay Suzuki XL7: xem YouTube (tự bấm bỏ qua quảng cáo), Zing MP3, YouTube Music, VTV Go, TikTok & mọi Web App, màn hình chào mừng `"Chào mừng Di đến với xe của bạn"`, bàn phím Tiếng Việt Telex cỡ lớn + thanh dấu 1 chạm + gợi ý YouTube 1 chạm, Menu Nhanh, Chế độ lái đêm, và Cài đặt Việt hóa ngay trên iPhone.
+            2. **Bản Rootless Jailbreak (`.deb`) — Cài qua Sileo** (Dopamine / palera1n iOS 15–16):
+               - Tải file `com.di.cardeck_1.0.0_iphoneos-arm64.deb` bằng Safari → **Chia sẻ → Sileo** → Cài đặt → Respring.
+               - Mở YouTube & mọi ứng dụng native trên CarPlay (kiểu CarBridge) + toàn bộ tính năng CarDeck trong *Cài đặt → CarDeck (Suzuki XL7)*.
