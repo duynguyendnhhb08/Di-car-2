@@ -38,7 +38,7 @@
 
     UILabel *sub = [[UILabel alloc] init];
     sub.translatesAutoresizingMaskIntoConstraints = NO;
-    sub.text = @"Phiên bản TrollStore · Không cần Jailbreak\nYouTube, Web App, Phím Việt Telex & Chế Độ Lái Đêm";
+    sub.text = @"Phiên bản TrollStore v1.2.0 · Không cần Jailbreak\nYouTube, Web App, Phím Việt Telex & Chế Độ Lái Đêm";
     sub.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
     sub.textColor = [UIColor colorWithRed:0.55 green:0.84 blue:1.0 alpha:1.0];
     sub.numberOfLines = 2;
@@ -94,16 +94,16 @@
     switch (section) {
         case 0: return @"Màn Hình Chào Mừng Khi Mở Xe";
         case 1: return @"Bàn Phím Tiếng Việt Telex & YouTube";
-        case 2: return @"Menu Nhanh & Web App Portal";
+        case 2: return @"Web App Portal";
         case 3: return @"Chế Độ Lái Đêm (Chống Chói Màn 10\")";
-        case 4: return @"Hệ Thống & Hướng Dẫn";
+        case 4: return @"Hệ Thống";
         default: return nil;
     }
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (section == 4) {
-        return @"CarDeck v1.1.0 (TrollStore) · Cắm cáp hoặc kết nối CarPlay trên Suzuki XL7 rồi mở icon CarDeck ngay trên màn hình xe.";
+        return @"CarDeck v1.2.0 (TrollStore) · Cắm cáp hoặc kết nối CarPlay trên Suzuki XL7 rồi mở icon CarDeck ngay trên màn hình xe.";
     }
     return nil;
 }
@@ -111,8 +111,8 @@
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     switch (section) {
         case 0: return 3;
-        case 1: return 5;
-        case 2: return 3;
+        case 1: return 3;
+        case 2: return 1;
         case 3: return 2;
         case 4: return 1;
         default: return 0;
@@ -147,33 +147,15 @@
             cell.textLabel.text = @"Thanh Dấu 1 Chạm (Sắc/Huyền/Hỏi...)";
             cell.accessoryView = [self makeSwitch:cfg.oneTapToneBarEnabled tag:201];
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        } else if (indexPath.row == 2) {
-            cell.textLabel.text = @"Gợi Ý Tìm Kiếm YouTube 1 Chạm";
-            cell.accessoryView = [self makeSwitch:cfg.youtubeSuggestionsEnabled tag:202];
-            cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        } else if (indexPath.row == 3) {
+        } else {
             cell.textLabel.text = @"Tự Bấm Bỏ Qua Quảng Cáo YouTube";
             cell.accessoryView = [self makeSwitch:cfg.skipYouTubeAdsHelper tag:203];
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        } else {
-            cell.textLabel.text = @"Thêm Gợi Ý YouTube 1 Chạm";
-            cell.detailTextLabel.text = [NSString stringWithFormat:@"%lu mục", (unsigned long)cfg.youtubePresets.count];
-            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         }
     } else if (indexPath.section == 2) {
-        if (indexPath.row == 0) {
-            cell.textLabel.text = @"Hiện Menu Nhanh Nổi";
-            cell.accessoryView = [self makeSwitch:cfg.quickMenuEnabled tag:300];
-            cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        } else if (indexPath.row == 1) {
-            cell.textLabel.text = @"Đặt Nút Menu Bên Trái (Gần Ghế Lái)";
-            cell.accessoryView = [self makeSwitch:cfg.quickMenuOnLeft tag:301];
-            cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        } else {
-            cell.textLabel.text = @"Thêm Web App Vào Portal";
-            cell.detailTextLabel.text = [NSString stringWithFormat:@"%lu app", (unsigned long)cfg.webApps.count];
-            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        }
+        cell.textLabel.text = @"Thêm Web App Vào Portal";
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"%lu app", (unsigned long)cfg.webApps.count];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else if (indexPath.section == 3) {
         if (indexPath.row == 0) {
             cell.textLabel.text = @"Bật Chế Độ Lái Đêm Ngay";
@@ -206,10 +188,7 @@
         case 100: cfg.welcomeEnabled = sw.isOn; break;
         case 200: cfg.telexEnabled = sw.isOn; break;
         case 201: cfg.oneTapToneBarEnabled = sw.isOn; break;
-        case 202: cfg.youtubeSuggestionsEnabled = sw.isOn; break;
         case 203: cfg.skipYouTubeAdsHelper = sw.isOn; break;
-        case 300: cfg.quickMenuEnabled = sw.isOn; break;
-        case 301: cfg.quickMenuOnLeft = sw.isOn; break;
         case 400: cfg.nightModeActive = sw.isOn; break;
         case 401: cfg.nightModeAutoSchedule = sw.isOn; break;
     }
@@ -227,13 +206,7 @@
         [self promptEditText:@"Sửa Tên Xe" initial:cfg.vehicleSubtitle completion:^(NSString *val) {
             cfg.vehicleSubtitle = val;
         }];
-    } else if (indexPath.section == 1 && indexPath.row == 4) {
-        [self promptEditText:@"Thêm Gợi Ý YouTube 1 Chạm" initial:@"" completion:^(NSString *val) {
-            NSMutableArray *arr = [cfg.youtubePresets mutableCopy];
-            [arr insertObject:val atIndex:0];
-            cfg.youtubePresets = arr;
-        }];
-    } else if (indexPath.section == 2 && indexPath.row == 2) {
+    } else if (indexPath.section == 2 && indexPath.row == 0) {
         UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Thêm Web App Vào CarPlay Portal"
                                                                     message:@"Nhập tên hiển thị và đường dẫn web (https://...)"
                                                              preferredStyle:UIAlertControllerStyleAlert];

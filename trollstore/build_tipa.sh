@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_NAME="CarDeck"
-VERSION="1.1.0"
+VERSION="1.2.0"
 BUILD_DIR="build_trollstore"
 APP_BUNDLE="${BUILD_DIR}/Payload/${APP_NAME}.app"
 OUT_TIPA="packages/${APP_NAME}-${VERSION}-TrollStore.tipa"

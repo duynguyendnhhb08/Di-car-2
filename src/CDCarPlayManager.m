@@ -2,7 +2,6 @@
 #import "CDPreferences.h"
 #import "CDWelcomeOverlay.h"
 #import "CDNightModeOverlay.h"
-#import "CDQuickMenuView.h"
 #import "CDVietnameseKeyboard.h"
 #import "CDCarPlayPortal.h"
 #import <CoreFoundation/CoreFoundation.h>
@@ -35,7 +34,7 @@ static void CDPreviewKeyboardCallback(CFNotificationCenterRef center, void *obse
     });
 }
 
-@interface CDCarPlayManager () <CDQuickMenuDelegate, CDVietnameseKeyboardDelegate, CDCarPlayPortalDelegate>
+@interface CDCarPlayManager () <CDVietnameseKeyboardDelegate, CDCarPlayPortalDelegate>
 @property (nonatomic, weak) UIWindowScene *activeCarPlayScene;
 @property (nonatomic, weak) UIScreen *activeCarPlayScreen;
 @property (nonatomic, assign) BOOL isCarPlayConnected;
@@ -61,7 +60,6 @@ static void CDPreviewKeyboardCallback(CFNotificationCenterRef center, void *obse
     [nc addObserver:self selector:@selector(onSceneDidDisconnect:) name:UISceneDidDisconnectNotification object:nil];
     [nc addObserver:self selector:@selector(onPrefsChanged:) name:CDPreferencesChangedNotification object:nil];
 
-    [CDQuickMenuView sharedMenu].delegate = self;
     [CDVietnameseKeyboard sharedKeyboard].delegate = self;
     [CDCarPlayPortal sharedPortal].delegate = self;
 
@@ -78,7 +76,6 @@ static void CDPreviewKeyboardCallback(CFNotificationCenterRef center, void *obse
                                     NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
 
-    // Check if CarPlay external screen is already attached at launch / after respring
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self scanExistingCarPlayDisplays];
     });
@@ -146,7 +143,6 @@ static void CDPreviewKeyboardCallback(CFNotificationCenterRef center, void *obse
 
 - (void)onPrefsChanged:(NSNotification *)note {
     [[CDNightModeOverlay sharedOverlay] refreshAppearance];
-    [[CDQuickMenuView sharedMenu] refreshConfiguration];
 }
 
 - (void)handleCarPlayConnectedWithWindowScene:(UIWindowScene *)windowScene {
@@ -158,7 +154,6 @@ static void CDPreviewKeyboardCallback(CFNotificationCenterRef center, void *obse
     self.isCarPlayConnected = YES;
 
     [[CDNightModeOverlay sharedOverlay] attachToWindowScene:windowScene];
-    [[CDQuickMenuView sharedMenu] attachToWindowScene:windowScene];
 
     if (!self.hasShownWelcomeThisSession) {
         self.hasShownWelcomeThisSession = YES;
@@ -174,7 +169,6 @@ static void CDPreviewKeyboardCallback(CFNotificationCenterRef center, void *obse
     self.isCarPlayConnected = YES;
 
     [[CDNightModeOverlay sharedOverlay] attachToScreen:screen];
-    [[CDQuickMenuView sharedMenu] attachToScreen:screen];
 
     if (!self.hasShownWelcomeThisSession) {
         self.hasShownWelcomeThisSession = YES;
@@ -191,7 +185,6 @@ static void CDPreviewKeyboardCallback(CFNotificationCenterRef center, void *obse
     [[CDWelcomeOverlay sharedOverlay] dismissAnimated:NO];
     [[CDVietnameseKeyboard sharedKeyboard] dismissAnimated:NO];
     [[CDCarPlayPortal sharedPortal] dismissAnimated:NO];
-    [[CDQuickMenuView sharedMenu] detach];
     [[CDNightModeOverlay sharedOverlay] detach];
 }
 
@@ -221,48 +214,12 @@ static void CDPreviewKeyboardCallback(CFNotificationCenterRef center, void *obse
     NSURL *ytURL = [NSURL URLWithString:[NSString stringWithFormat:@"youtube://results?search_query=%@", encoded ?: @""]];
     NSURL *webURL = [NSURL URLWithString:[NSString stringWithFormat:@"https://m.youtube.com/results?search_query=%@", encoded ?: @""]];
 
-    // Broadcast query via IPC for YouTube in-app hook if YouTube is active
     [CDPreferences writeIPCCommand:@{CDActiveSearchQueryKey: query}
                 darwinNotification:CDYouTubeSearchDarwinNotification];
 
     if (![CDCarPlayPortal openURLInSystem:ytURL]) {
         [CDCarPlayPortal openURLInSystem:webURL];
     }
-}
-
-#pragma mark - CDQuickMenuDelegate
-
-- (void)quickMenuDidRequestAppLaunch:(NSString *)bundleID {
-    [self launchBridgedApp:bundleID];
-}
-
-- (void)quickMenuDidRequestPortal {
-    if (self.activeCarPlayScene) {
-        [[CDCarPlayPortal sharedPortal] showOnWindowScene:self.activeCarPlayScene];
-    } else if (self.activeCarPlayScreen) {
-        [[CDCarPlayPortal sharedPortal] showOnScreen:self.activeCarPlayScreen];
-    }
-}
-
-- (void)quickMenuDidRequestHome {
-    [[CDCarPlayPortal sharedPortal] dismissAnimated:YES];
-    [[CDVietnameseKeyboard sharedKeyboard] dismissAnimated:YES];
-    // Return to CarPlay dashboard
-    [CDCarPlayPortal launchApplicationWithBundleID:@"com.apple.CarPlayApp"];
-}
-
-- (void)quickMenuDidRequestKeyboard {
-    if (self.activeCarPlayScene) {
-        [[CDVietnameseKeyboard sharedKeyboard] toggleOnWindowScene:self.activeCarPlayScene];
-    } else if (self.activeCarPlayScreen) {
-        [[CDVietnameseKeyboard sharedKeyboard] showOnScreen:self.activeCarPlayScreen targetInput:nil];
-    } else {
-        [[CDVietnameseKeyboard sharedKeyboard] showInCurrentHostWindowWithTargetInput:nil];
-    }
-}
-
-- (void)quickMenuDidToggleNightMode {
-    [[CDNightModeOverlay sharedOverlay] toggleNightMode];
 }
 
 #pragma mark - CDVietnameseKeyboardDelegate
@@ -278,7 +235,13 @@ static void CDPreviewKeyboardCallback(CFNotificationCenterRef center, void *obse
 }
 
 - (void)portalDidRequestYouTubeKeyboard {
-    [self quickMenuDidRequestKeyboard];
+    if (self.activeCarPlayScene) {
+        [[CDVietnameseKeyboard sharedKeyboard] toggleOnWindowScene:self.activeCarPlayScene];
+    } else if (self.activeCarPlayScreen) {
+        [[CDVietnameseKeyboard sharedKeyboard] showOnScreen:self.activeCarPlayScreen targetInput:nil];
+    } else {
+        [[CDVietnameseKeyboard sharedKeyboard] showInCurrentHostWindowWithTargetInput:nil];
+    }
 }
 
 @end

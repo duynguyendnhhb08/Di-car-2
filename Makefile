@@ -14,7 +14,6 @@ CarDeck_FILES = \
 	src/CDTelexEngine.m \
 	src/CDWelcomeOverlay.m \
 	src/CDNightModeOverlay.m \
-	src/CDQuickMenuView.m \
 	src/CDVietnameseKeyboard.m \
 	src/CDCarPlayPortal.m \
 	src/CDCarPlayManager.m

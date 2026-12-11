@@ -1,10 +1,18 @@
 {
     Filter = {
+        Mode = "Any";
         Bundles = (
-            "com.apple.UIKit",
             "com.apple.springboard",
             "com.apple.CarPlayApp",
-            "com.apple.CarPlayTemplateUIHost"
+            "com.apple.CarPlayTemplateUIHost",
+            "com.apple.Preferences",
+            "com.apple.CarKit",
+            "com.apple.UIKit"
+        );
+        Executables = (
+            "SpringBoard",
+            "carplayd",
+            "carkitd"
         );
     };
 }

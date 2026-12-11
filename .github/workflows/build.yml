@@ -89,8 +89,8 @@ jobs:
       - name: Publish GitHub Release with direct .deb & .tipa downloads
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0
-          name: CarDeck v1.1.0 (Sileo Rootless .deb + TrollStore .tipa · Suzuki XL7 10")
+          tag_name: v1.2.0
+          name: CarDeck v1.2.0 (Sileo Rootless .deb + TrollStore .tipa · Suzuki XL7 10")
           draft: false
           prerelease: false
           make_latest: true
@@ -98,12 +98,15 @@ jobs:
             packages/*.deb
             packages/*.tipa
           body: |
-            ## CarDeck v1.1.0 — Tối ưu CarPlay 10 inch Suzuki XL7
+            ## CarDeck v1.2.0 — Tối ưu CarPlay 10 inch Suzuki XL7
+
+            ### Thay đổi ở bản v1.2.0
+            - **Sửa lỗi YouTube không hiện trên màn hình chính CarPlay (bản Sileo `.deb`)**: nạp chủ động `CarKit.framework` & `DashBoard.framework`, hook `CRCarPlayAppDeclaration` + `CRCarPlayAppPolicyEvaluator` + `DBApplicationInfo` + `SBApplicationInfo` và hỗ trợ `Preferences` (*Cài đặt → Cài đặt chung → CarPlay → Tùy chỉnh*).
+            - **Đã bỏ phím thao tác nhanh (Menu Nhanh nổi)** giúp màn hình 10 inch gọn gàng, không che nội dung.
+            - **Đã bỏ thanh gợi ý từ trong bàn phím**, giữ bàn phím Tiếng Việt Telex cỡ lớn + thanh dấu 1 chạm rộng rãi.
 
             ### Chọn phiên bản phù hợp với iPhone của bạn
-            1. **Bản TrollStore (`.tipa`) — KHÔNG CẦN JAILBREAK** (iOS 15.0–16.6.1 / 16.7 RC):
-               - Tải file `CarDeck-1.1.0-TrollStore.tipa` bằng Safari → **Chia sẻ → TrollStore** → cài đặt.
-               - Hiện icon **CarDeck** ngay trên màn hình CarPlay Suzuki XL7: xem YouTube (tự bấm bỏ qua quảng cáo), Zing MP3, YouTube Music, VTV Go, TikTok & mọi Web App, màn hình chào mừng `"Chào mừng Di đến với xe của bạn"`, bàn phím Tiếng Việt Telex cỡ lớn + thanh dấu 1 chạm + gợi ý YouTube 1 chạm, Menu Nhanh, Chế độ lái đêm, và Cài đặt Việt hóa ngay trên iPhone.
-            2. **Bản Rootless Jailbreak (`.deb`) — Cài qua Sileo** (Dopamine / palera1n iOS 15–16):
-               - Tải file `com.di.cardeck_1.0.0_iphoneos-arm64.deb` bằng Safari → **Chia sẻ → Sileo** → Cài đặt → Respring.
-               - Mở YouTube & mọi ứng dụng native trên CarPlay (kiểu CarBridge) + toàn bộ tính năng CarDeck trong *Cài đặt → CarDeck (Suzuki XL7)*.
+            1. **Bản Sileo Rootless (`.deb`) — Jailbreak Dopamine / palera1n (iOS 15–16):**
+               - Tải `com.di.cardeck_1.2.0_iphoneos-arm64.deb` → mở bằng **Sileo** → Cài đặt → **Respring** → cắm lại CarPlay (hoặc vào *Cài đặt → Cài đặt chung → CarPlay → Xe của bạn → Tùy chỉnh* để kiểm tra YouTube).
+            2. **Bản TrollStore (`.tipa`) — Không cần Jailbreak (iOS 15.0–16.6.1 / 16.7 RC):**
+               - Tải `CarDeck-1.2.0-TrollStore.tipa` → mở bằng **TrollStore** → Install.

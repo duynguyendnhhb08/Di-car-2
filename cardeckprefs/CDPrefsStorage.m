@@ -98,13 +98,18 @@ static NSString *const kCDPrefsChangedNotif = @"com.di.cardeck/prefsChanged";
     if (value) all[key] = value;
     else [all removeObjectForKey:key];
 
-    NSString *path = [self mirrorPath];
-    [[NSFileManager defaultManager] createDirectoryAtPath:[path stringByDeletingLastPathComponent]
-                              withIntermediateDirectories:YES
-                                               attributes:nil
-                                                    error:nil];
-    [all writeToFile:path atomically:YES];
-    chmod(path.UTF8String, 0644);
+    NSArray<NSString *> *paths = @[
+        @"/var/mobile/Library/Preferences/com.di.cardeck.plist",
+        @"/var/jb/var/mobile/Library/Preferences/com.di.cardeck.plist"
+    ];
+    for (NSString *path in paths) {
+        [[NSFileManager defaultManager] createDirectoryAtPath:[path stringByDeletingLastPathComponent]
+                                  withIntermediateDirectories:YES
+                                                   attributes:nil
+                                                        error:nil];
+        [all writeToFile:path atomically:YES];
+        chmod(path.UTF8String, 0644);
+    }
 
     [self postDarwinNotification:kCDPrefsChangedNotif];
 }

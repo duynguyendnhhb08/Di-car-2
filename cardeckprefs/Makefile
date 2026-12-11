@@ -9,7 +9,6 @@ BUNDLE_NAME = CarDeckPrefs
 CarDeckPrefs_FILES = \
 	CDPrefsRootListController.m \
 	CDAppListController.m \
-	CDYouTubePresetsController.m \
 	CDPrefsStorage.m
 
 CarDeckPrefs_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore

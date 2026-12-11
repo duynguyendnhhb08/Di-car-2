@@ -8,19 +8,12 @@
 @end
 
 @implementation CDKeyboardWindow
-- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    UIView *hit = [super hitTest:point withEvent:event];
-    // Allow tapping outside panel to dismiss cleanly, or only consume panel area
-    return hit;
-}
 @end
 
 @interface CDVietnameseKeyboard ()
 @property (nonatomic, strong) CDKeyboardWindow *keyboardWindow;
 @property (nonatomic, strong) UIView *panelView;
 @property (nonatomic, strong) UITextField *previewField;
-@property (nonatomic, strong) UIScrollView *suggestionScroll;
-@property (nonatomic, strong) UIStackView *suggestionStack;
 @property (nonatomic, strong) UIStackView *keysContainer;
 @property (nonatomic, strong) UIButton *telexToggleButton;
 @property (nonatomic, strong) UIButton *shiftButton;
@@ -31,8 +24,6 @@
 @property (nonatomic, assign) BOOL uppercase;
 @property (nonatomic, assign) BOOL numericMode;
 @property (nonatomic, assign) BOOL telexOn;
-@property (nonatomic, strong) NSTimer *suggestDebounceTimer;
-@property (nonatomic, strong) NSURLSessionDataTask *suggestTask;
 @end
 
 @implementation CDVietnameseKeyboard
@@ -132,13 +123,11 @@
     vc.view.backgroundColor = [UIColor clearColor];
     win.rootViewController = vc;
 
-    // Backdrop tap to dismiss
     UIControl *backdrop = [[UIControl alloc] init];
     backdrop.translatesAutoresizingMaskIntoConstraints = NO;
     [backdrop addTarget:self action:@selector(handleDismissTap) forControlEvents:UIControlEventTouchUpInside];
     [vc.view addSubview:backdrop];
 
-    // Main keyboard dock panel optimized for 10-inch Suzuki XL7 wide screen
     UIView *panel = [[UIView alloc] init];
     panel.translatesAutoresizingMaskIntoConstraints = NO;
     panel.backgroundColor = [UIColor colorWithRed:0.07 green:0.09 blue:0.13 alpha:0.97];
@@ -153,31 +142,30 @@
     UIStackView *rootStack = [[UIStackView alloc] init];
     rootStack.translatesAutoresizingMaskIntoConstraints = NO;
     rootStack.axis = UILayoutConstraintAxisVertical;
-    rootStack.spacing = 7.0;
+    rootStack.spacing = 8.0;
     rootStack.distribution = UIStackViewDistributionFill;
     [panel addSubview:rootStack];
 
-    // 1. Top Search / Preview Bar
+    // 1. Top Preview & Action Bar (no word suggestions)
     UIStackView *topBar = [[UIStackView alloc] init];
     topBar.axis = UILayoutConstraintAxisHorizontal;
     topBar.spacing = 8.0;
     topBar.alignment = UIStackViewAlignmentFill;
-    [topBar.heightAnchor constraintEqualToConstant:44.0].active = YES;
+    [topBar.heightAnchor constraintEqualToConstant:46.0].active = YES;
 
     UITextField *preview = [[UITextField alloc] init];
     preview.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
     preview.textColor = [UIColor whiteColor];
-    preview.font = [UIFont systemFontOfSize:19.0 weight:UIFontWeightSemibold];
+    preview.font = [UIFont systemFontOfSize:20.0 weight:UIFontWeightSemibold];
     preview.layer.cornerRadius = 12.0;
     preview.layer.borderWidth = 1.0;
     preview.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.18].CGColor;
     preview.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 14, 1)];
     preview.leftViewMode = UITextFieldViewModeAlways;
-    preview.userInteractionEnabled = NO; // Controlled directly by our big CarPlay keys
+    preview.userInteractionEnabled = NO;
     preview.attributedPlaceholder = [[NSAttributedString alloc]
-        initWithString:@"Nhập Tiếng Việt (Telex) hoặc chạm gợi ý YouTube..."
+        initWithString:@"Nhập Tiếng Việt (Telex)..."
             attributes:@{NSForegroundColorAttributeName: [UIColor colorWithWhite:0.60 alpha:1.0]}];
-    // Pre-fill from targetInput if available
     NSString *initialText = [self readCurrentTargetText];
     if (initialText.length > 0) {
         preview.text = initialText;
@@ -185,7 +173,7 @@
     self.previewField = preview;
     [topBar addArrangedSubview:preview];
 
-    UIButton *clearBtn = [self makeActionButton:@"Xóa" bg:[UIColor colorWithWhite:1.0 alpha:0.12] fg:[UIColor whiteColor] width:64.0];
+    UIButton *clearBtn = [self makeActionButton:@"Xóa" bg:[UIColor colorWithWhite:1.0 alpha:0.12] fg:[UIColor whiteColor] width:66.0];
     [clearBtn addTarget:self action:@selector(handleClearAll) forControlEvents:UIControlEventTouchUpInside];
     [topBar addArrangedSubview:clearBtn];
 
@@ -199,39 +187,13 @@
 
     [rootStack addArrangedSubview:topBar];
 
-    // 2. One-Tap YouTube Search Suggestions Row
-    if (prefs.youtubeSuggestionsEnabled) {
-        UIScrollView *scroll = [[UIScrollView alloc] init];
-        scroll.showsHorizontalScrollIndicator = NO;
-        [scroll.heightAnchor constraintEqualToConstant:38.0].active = YES;
-
-        UIStackView *chips = [[UIStackView alloc] init];
-        chips.translatesAutoresizingMaskIntoConstraints = NO;
-        chips.axis = UILayoutConstraintAxisHorizontal;
-        chips.spacing = 8.0;
-        [scroll addSubview:chips];
-
-        [NSLayoutConstraint activateConstraints:@[
-            [chips.leadingAnchor constraintEqualToAnchor:scroll.leadingAnchor],
-            [chips.trailingAnchor constraintEqualToAnchor:scroll.trailingAnchor],
-            [chips.topAnchor constraintEqualToAnchor:scroll.topAnchor],
-            [chips.bottomAnchor constraintEqualToAnchor:scroll.bottomAnchor],
-            [chips.heightAnchor constraintEqualToAnchor:scroll.heightAnchor]
-        ]];
-
-        self.suggestionScroll = scroll;
-        self.suggestionStack = chips;
-        [self reloadSuggestionChipsWithList:prefs.youtubePresetSuggestions isLive:NO];
-        [rootStack addArrangedSubview:scroll];
-    }
-
-    // 3. Thanh dấu 1 chạm (One-Tap Vietnamese Tone Bar + Quick Diacritics)
+    // 2. Thanh dấu 1 chạm + Ký tự Việt nhanh
     if (prefs.oneTapToneBarEnabled) {
         UIStackView *toneBar = [[UIStackView alloc] init];
         toneBar.axis = UILayoutConstraintAxisHorizontal;
         toneBar.spacing = 6.0;
         toneBar.distribution = UIStackViewDistributionFillProportionally;
-        [toneBar.heightAnchor constraintEqualToConstant:42.0].active = YES;
+        [toneBar.heightAnchor constraintEqualToConstant:44.0].active = YES;
 
         NSArray<NSDictionary *> *tones = @[
             @{@"title": @"Sắc ´",   @"tone": @(CDVietnameseToneSac)},
@@ -254,7 +216,6 @@
             [toneBar addArrangedSubview:tb];
         }
 
-        // Quick 1-tap Vietnamese special letters
         NSArray<NSString *> *vnChars = @[@"ă", @"â", @"đ", @"ê", @"ô", @"ơ", @"ư"];
         for (NSString *ch in vnChars) {
             UIButton *cb = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -270,7 +231,7 @@
         [rootStack addArrangedSubview:toneBar];
     }
 
-    // 4. Large QWERTY Telex Keyboard Rows
+    // 3. Large QWERTY Telex Keyboard Rows
     UIStackView *keysContainer = [[UIStackView alloc] init];
     keysContainer.axis = UILayoutConstraintAxisVertical;
     keysContainer.spacing = 6.0;
@@ -279,8 +240,8 @@
     [self rebuildKeyRows];
     [rootStack addArrangedSubview:keysContainer];
 
-    CGFloat scale = MAX(0.9, MIN(1.35, prefs.keyboardScale));
-    CGFloat keyAreaHeight = 196.0 * scale;
+    CGFloat scale = MAX(0.95, MIN(1.35, prefs.keyboardScale));
+    CGFloat keyAreaHeight = 208.0 * scale;
     [keysContainer.heightAnchor constraintEqualToConstant:keyAreaHeight].active = YES;
 
     [NSLayoutConstraint activateConstraints:@[
@@ -304,7 +265,7 @@
     panel.transform = CGAffineTransformMakeTranslation(0, 340.0);
     win.alpha = 0.0;
 
-    [UIView animateWithDuration:0.28
+    [UIView animateWithDuration:0.26
                           delay:0
          usingSpringWithDamping:0.86
           initialSpringVelocity:0.4
@@ -363,7 +324,6 @@
         ];
     }
 
-    // Row 0 & Row 1
     for (NSInteger r = 0; r < 2; r++) {
         UIStackView *rowStack = [[UIStackView alloc] init];
         rowStack.axis = UILayoutConstraintAxisHorizontal;
@@ -378,7 +338,6 @@
         [self.keysContainer addArrangedSubview:rowStack];
     }
 
-    // Row 2: Shift + letters + Backspace
     UIStackView *row2 = [[UIStackView alloc] init];
     row2.axis = UILayoutConstraintAxisHorizontal;
     row2.spacing = 6.0;
@@ -405,7 +364,6 @@
     [row2 addArrangedSubview:bksp];
     [self.keysContainer addArrangedSubview:row2];
 
-    // Row 3: Bottom control bar (123, Telex toggle, Giant Space, Enter/Search)
     UIStackView *row3 = [[UIStackView alloc] init];
     row3.axis = UILayoutConstraintAxisHorizontal;
     row3.spacing = 6.0;
@@ -439,80 +397,6 @@
     [self.keysContainer addArrangedSubview:row3];
 }
 
-#pragma mark - Suggestions
-
-- (void)reloadSuggestionChipsWithList:(NSArray<NSString *> *)list isLive:(BOOL)isLive {
-    if (!self.suggestionStack) return;
-    for (UIView *v in self.suggestionStack.arrangedSubviews) {
-        [self.suggestionStack removeArrangedSubview:v];
-        [v removeFromSuperview];
-    }
-
-    for (NSString *text in list) {
-        if (![text isKindOfClass:[NSString class]] || text.length == 0) continue;
-        UIButton *chip = [UIButton buttonWithType:UIButtonTypeSystem];
-        NSString *prefix = isLive ? @"🔍 " : @"🔥 ";
-        [chip setTitle:[NSString stringWithFormat:@"  %@%@  ", prefix, text] forState:UIControlStateNormal];
-        chip.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
-        chip.tintColor = [UIColor whiteColor];
-        chip.backgroundColor = isLive
-            ? [UIColor colorWithRed:0.16 green:0.30 blue:0.48 alpha:0.95]
-            : [UIColor colorWithRed:0.24 green:0.14 blue:0.18 alpha:0.95];
-        chip.layer.cornerRadius = 17.0;
-        chip.layer.borderWidth = 1.0;
-        chip.layer.borderColor = (isLive
-            ? [UIColor colorWithRed:0.35 green:0.72 blue:1.0 alpha:0.45]
-            : [UIColor colorWithRed:1.0 green:0.35 blue:0.38 alpha:0.45]).CGColor;
-        chip.accessibilityHint = text;
-        [chip addTarget:self action:@selector(handleSuggestionChipTap:) forControlEvents:UIControlEventTouchUpInside];
-        [self.suggestionStack addArrangedSubview:chip];
-    }
-}
-
-- (void)scheduleLiveYouTubeSuggestionsForQuery:(NSString *)query {
-    [self.suggestDebounceTimer invalidate];
-    self.suggestDebounceTimer = nil;
-
-    if (![CDPreferences sharedPreferences].youtubeSuggestionsEnabled) return;
-    NSString *trimmed = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if (trimmed.length < 2) {
-        [self reloadSuggestionChipsWithList:[CDPreferences sharedPreferences].youtubePresetSuggestions isLive:NO];
-        return;
-    }
-
-    self.suggestDebounceTimer = [NSTimer scheduledTimerWithTimeInterval:0.28
-                                                                 target:self
-                                                               selector:@selector(fetchYouTubeSuggestionsTimer:)
-                                                               userInfo:trimmed
-                                                                repeats:NO];
-}
-
-- (void)fetchYouTubeSuggestionsTimer:(NSTimer *)timer {
-    NSString *query = timer.userInfo;
-    if (![query isKindOfClass:[NSString class]] || query.length < 2) return;
-
-    [self.suggestTask cancel];
-    NSString *encoded = [query stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];
-    NSString *urlStr = [NSString stringWithFormat:@"https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=vi&q=%@", encoded ?: @""];
-    NSURL *url = [NSURL URLWithString:urlStr];
-    if (!url) return;
-
-    __weak typeof(self) weakSelf = self;
-    self.suggestTask = [[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        if (error || data.length == 0) return;
-        id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-        if ([json isKindOfClass:[NSArray class]] && ((NSArray *)json).count >= 2) {
-            NSArray *items = json[1];
-            if ([items isKindOfClass:[NSArray class]] && items.count > 0) {
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    [weakSelf reloadSuggestionChipsWithList:items isLive:YES];
-                });
-            }
-        }
-    }];
-    [self.suggestTask resume];
-}
-
 #pragma mark - Target Text Input Synchronization
 
 - (NSString *)readCurrentTargetText {
@@ -529,7 +413,6 @@
 
 - (void)syncTextToTargetInput:(NSString *)newText {
     self.previewField.text = newText;
-    [self scheduleLiveYouTubeSuggestionsForQuery:newText];
 
     id input = self.activeTextInput;
     if (!input) return;
@@ -622,13 +505,6 @@
     [self rebuildKeyRows];
 }
 
-- (void)handleSuggestionChipTap:(UIButton *)sender {
-    NSString *query = sender.accessibilityHint;
-    if (query.length == 0) return;
-    [self syncTextToTargetInput:query];
-    [self executeYouTubeSearch:query];
-}
-
 - (void)handleSubmitSearch {
     NSString *query = [self.previewField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (query.length == 0) {
@@ -636,7 +512,6 @@
         return;
     }
 
-    // If an in-app UITextField is focused, trigger its return/editing-did-end-on-exit too
     if ([self.activeTextInput isKindOfClass:[UITextField class]]) {
         UITextField *tf = (UITextField *)self.activeTextInput;
         if ([tf.delegate respondsToSelector:@selector(textFieldShouldReturn:)]) {
@@ -645,14 +520,9 @@
         [tf resignFirstResponder];
     }
 
-    [self executeYouTubeSearch:query];
-}
-
-- (void)executeYouTubeSearch:(NSString *)query {
     if ([self.delegate respondsToSelector:@selector(vietnameseKeyboard:didSubmitYouTubeQuery:)]) {
         [self.delegate vietnameseKeyboard:self didSubmitYouTubeQuery:query];
     } else {
-        // Fallback: open YouTube search deep link directly
         NSString *encoded = [query stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];
         NSURL *ytURL = [NSURL URLWithString:[NSString stringWithFormat:@"youtube://results?search_query=%@", encoded ?: @""]];
         NSURL *webURL = [NSURL URLWithString:[NSString stringWithFormat:@"https://m.youtube.com/results?search_query=%@", encoded ?: @""]];
@@ -671,11 +541,6 @@
 }
 
 - (void)dismissAnimated:(BOOL)animated {
-    [self.suggestDebounceTimer invalidate];
-    self.suggestDebounceTimer = nil;
-    [self.suggestTask cancel];
-    self.suggestTask = nil;
-
     if (!self.keyboardWindow) {
         self.isVisible = NO;
         return;

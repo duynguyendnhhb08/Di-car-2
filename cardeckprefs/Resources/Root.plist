@@ -11,7 +11,7 @@
 			<key>label</key>
 			<string>Cấu Hình Chung · Suzuki XL7 10"</string>
 			<key>footerText</key>
-			<string>CarDeck cho phép mở YouTube và mọi ứng dụng trên màn hình CarPlay 10 inch (iOS 15–16 Rootless).</string>
+			<string>CarDeck cho phép mở YouTube và mọi ứng dụng trên màn hình chính CarPlay 10 inch (iOS 15–16 Rootless). Sau khi bật, nhấn Respring để cập nhật danh sách ứng dụng CarPlay.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -153,7 +153,7 @@
 			<key>label</key>
 			<string>Bàn Phím Tiếng Việt Telex Cỡ Lớn</string>
 			<key>footerText</key>
-			<string>Thiết kế phím lớn cho màn 10 inch, hỗ trợ gõ Telex, thanh dấu 1 chạm (Sắc/Huyền/Hỏi/Ngã/Nặng) và gợi ý tìm kiếm YouTube 1 chạm.</string>
+			<string>Thiết kế phím lớn gọn gàng cho màn 10 inch, hỗ trợ gõ Telex và thanh dấu 1 chạm (Sắc/Huyền/Hỏi/Ngã/Nặng).</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -199,99 +199,11 @@
 		</dict>
 		<dict>
 			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.di.cardeck</string>
-			<key>key</key>
-			<string>youtubeSuggestionsEnabled</string>
-			<key>label</key>
-			<string>Gợi Ý Tìm Kiếm YouTube 1 Chạm</string>
-			<key>PostNotification</key>
-			<string>com.di.cardeck/prefsChanged</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSLinkCell</string>
-			<key>detail</key>
-			<string>CDYouTubePresetsController</string>
-			<key>label</key>
-			<string>Chỉnh Danh Sách Gợi Ý YouTube</string>
-		</dict>
-		<dict>
-			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>action</key>
 			<string>previewVietnameseKeyboard</string>
 			<key>label</key>
 			<string>Thử Bàn Phím Tiếng Việt Telex</string>
-		</dict>
-
-		<!-- Menu Nhanh -->
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Menu Nhanh (Thanh Công Cụ Nổi)</string>
-			<key>footerText</key>
-			<string>Điều khiển nhạc/video, chuyển nhanh YouTube / Bản đồ / Mọi app và bật tắt Chế độ lái đêm chỉ với 1 chạm.</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.di.cardeck</string>
-			<key>key</key>
-			<string>quickMenuEnabled</string>
-			<key>label</key>
-			<string>Hiện Menu Nhanh</string>
-			<key>PostNotification</key>
-			<string>com.di.cardeck/prefsChanged</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.di.cardeck</string>
-			<key>key</key>
-			<string>quickMenuOnLeft</string>
-			<key>label</key>
-			<string>Đặt Nút Menu Bên Trái (Gần Ghế Lái)</string>
-			<key>PostNotification</key>
-			<string>com.di.cardeck/prefsChanged</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.di.cardeck</string>
-			<key>key</key>
-			<string>showMediaControls</string>
-			<key>label</key>
-			<string>Hiện Điều Khiển Nhạc / Video</string>
-			<key>PostNotification</key>
-			<string>com.di.cardeck/prefsChanged</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.di.cardeck</string>
-			<key>key</key>
-			<string>showAppSwitcher</string>
-			<key>label</key>
-			<string>Hiện Chuyển Ứng Dụng Nhanh</string>
-			<key>PostNotification</key>
-			<string>com.di.cardeck/prefsChanged</string>
 		</dict>
 
 		<!-- Chế độ lái đêm -->
@@ -375,7 +287,7 @@
 			<key>label</key>
 			<string>Áp Dụng &amp; Hệ Thống</string>
 			<key>footerText</key>
-			<string>CarDeck v1.0.0 · Tối ưu riêng cho Suzuki XL7 10 inch (iOS 15–16 Rootless).</string>
+			<string>CarDeck v1.2.0 · Tối ưu riêng cho Suzuki XL7 10 inch (iOS 15–16 Rootless).</string>
 		</dict>
 		<dict>
 			<key>cell</key>

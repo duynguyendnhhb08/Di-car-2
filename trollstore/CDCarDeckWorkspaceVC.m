@@ -27,12 +27,6 @@ static UIColor *CDColorFromHex(NSString *hex) {
 @property (nonatomic, strong) UIView *nightWarmView;
 @property (nonatomic, strong) UIView *nightDimView;
 
-// Quick Menu
-@property (nonatomic, strong) UIButton *fabButton;
-@property (nonatomic, strong) UIView *quickPanel;
-@property (nonatomic, strong) UIButton *nightToggleBtn;
-@property (nonatomic, assign) BOOL quickExpanded;
-
 // Portal overlay
 @property (nonatomic, strong) UIView *portalOverlay;
 
@@ -40,16 +34,13 @@ static UIColor *CDColorFromHex(NSString *hex) {
 @property (nonatomic, strong) UIView *welcomeOverlay;
 @property (nonatomic, strong) NSTimer *welcomeTimer;
 
-// 10-inch Vietnamese Telex Keyboard
+// 10-inch Vietnamese Telex Keyboard (clean — no word suggestions)
 @property (nonatomic, strong) UIView *keyboardOverlay;
 @property (nonatomic, strong) UITextField *kbPreviewField;
-@property (nonatomic, strong) UIStackView *kbSuggestionStack;
 @property (nonatomic, strong) UIStackView *kbKeysContainer;
 @property (nonatomic, assign) BOOL kbUppercase;
 @property (nonatomic, assign) BOOL kbNumeric;
 @property (nonatomic, assign) BOOL kbTelexOn;
-@property (nonatomic, strong) NSTimer *suggestDebounce;
-@property (nonatomic, strong) NSURLSessionDataTask *suggestTask;
 
 @property (nonatomic, assign) BOOL hasShownWelcome;
 @end
@@ -64,7 +55,6 @@ static UIColor *CDColorFromHex(NSString *hex) {
     [self configureAudioSession];
     [self setupWebView];
     [self setupNightOverlay];
-    [self setupQuickMenu];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(onSettingsChanged)
@@ -86,8 +76,6 @@ static UIColor *CDColorFromHex(NSString *hex) {
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [self.welcomeTimer invalidate];
-    [self.suggestDebounce invalidate];
-    [self.suggestTask cancel];
 }
 
 - (void)configureAudioSession {
@@ -108,7 +96,6 @@ static UIColor *CDColorFromHex(NSString *hex) {
     cfg.allowsPictureInPictureMediaPlayback = YES;
     cfg.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
 
-    // Helper script for YouTube on 10-inch Suzuki XL7 CarPlay screen
     NSString *js = @"(function(){"
         "if (window.__cdInjected) return; window.__cdInjected = true;"
         "var style = document.createElement('style');"
@@ -157,21 +144,28 @@ static UIColor *CDColorFromHex(NSString *hex) {
         [bar.heightAnchor constraintEqualToConstant:3.0]
     ]];
 
-    // Close preview button only when running in iPhone preview mode
+    // Preview toolbar only when testing directly on iPhone screen (NOT shown on CarPlay)
     if (!self.isCarPlayMode) {
-        UIButton *exitBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-        exitBtn.translatesAutoresizingMaskIntoConstraints = NO;
-        [exitBtn setTitle:@"  ✕ Đóng Xem Thử  " forState:UIControlStateNormal];
-        exitBtn.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightBold];
-        exitBtn.tintColor = [UIColor whiteColor];
-        exitBtn.backgroundColor = [UIColor colorWithRed:0.10 green:0.12 blue:0.18 alpha:0.88];
-        exitBtn.layer.cornerRadius = 14.0;
+        UIStackView *previewBar = [[UIStackView alloc] init];
+        previewBar.translatesAutoresizingMaskIntoConstraints = NO;
+        previewBar.axis = UILayoutConstraintAxisHorizontal;
+        previewBar.spacing = 6.0;
+
+        UIButton *kbBtn = [self makeDockBtn:@"⌨ Phím Việt" bg:[UIColor colorWithRed:0.15 green:0.40 blue:0.72 alpha:0.90]];
+        [kbBtn addTarget:self action:@selector(toggleVietnameseKeyboard) forControlEvents:UIControlEventTouchUpInside];
+        [kbBtn.widthAnchor constraintEqualToConstant:106.0].active = YES;
+        [previewBar addArrangedSubview:kbBtn];
+
+        UIButton *exitBtn = [self makeDockBtn:@"✕ Đóng" bg:[UIColor colorWithRed:0.10 green:0.12 blue:0.18 alpha:0.90]];
         [exitBtn addTarget:self action:@selector(dismissPreviewSelf) forControlEvents:UIControlEventTouchUpInside];
-        [self.view addSubview:exitBtn];
+        [exitBtn.widthAnchor constraintEqualToConstant:78.0].active = YES;
+        [previewBar addArrangedSubview:exitBtn];
+
+        [self.view addSubview:previewBar];
         [NSLayoutConstraint activateConstraints:@[
-            [exitBtn.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8.0],
-            [exitBtn.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12.0],
-            [exitBtn.heightAnchor constraintEqualToConstant:32.0]
+            [previewBar.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8.0],
+            [previewBar.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12.0],
+            [previewBar.heightAnchor constraintEqualToConstant:34.0]
         ]];
     }
 }
@@ -228,13 +222,7 @@ static UIColor *CDColorFromHex(NSString *hex) {
                    completionHandler:nil];
 }
 
-- (void)toggleVideoFullscreen {
-    [self.webView evaluateJavaScript:
-        @"(function(){ var v=document.querySelector('video'); if(v){ if(v.webkitEnterFullscreen) v.webkitEnterFullscreen(); } })();"
-                   completionHandler:nil];
-}
-
-#pragma mark - Night Driving Mode (Chế độ lái đêm)
+#pragma mark - Night Driving Mode
 
 - (void)setupNightOverlay {
     UIView *container = [[UIView alloc] init];
@@ -296,7 +284,6 @@ static UIColor *CDColorFromHex(NSString *hex) {
             self.nightOverlay.alpha = 1.0;
         }];
     }
-    [self updateNightButtonTitle];
 }
 
 - (void)toggleNightMode {
@@ -307,162 +294,6 @@ static UIColor *CDColorFromHex(NSString *hex) {
     }
     cfg.nightModeActive = next;
     [self refreshNightMode];
-}
-
-- (void)updateNightButtonTitle {
-    if (!self.nightToggleBtn) return;
-    BOOL on = [[CDTrollStoreConfig sharedConfig] isNightModeEffectiveNow];
-    [self.nightToggleBtn setTitle:(on ? @"🌙 Đêm: BẬT" : @"🌙 Lái Đêm") forState:UIControlStateNormal];
-    self.nightToggleBtn.backgroundColor = on
-        ? [UIColor colorWithRed:0.86 green:0.48 blue:0.10 alpha:0.95]
-        : [UIColor colorWithWhite:1.0 alpha:0.14];
-}
-
-#pragma mark - Quick Menu (Menu Nhanh nổi)
-
-- (void)setupQuickMenu {
-    CDTrollStoreConfig *cfg = [CDTrollStoreConfig sharedConfig];
-
-    UIButton *fab = [UIButton buttonWithType:UIButtonTypeSystem];
-    fab.translatesAutoresizingMaskIntoConstraints = NO;
-    [fab setTitle:@"⚡ Menu" forState:UIControlStateNormal];
-    fab.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightHeavy];
-    fab.tintColor = [UIColor whiteColor];
-    fab.backgroundColor = [UIColor colorWithRed:0.07 green:0.11 blue:0.19 alpha:0.92];
-    fab.layer.cornerRadius = 23.0;
-    fab.layer.borderWidth = 1.6;
-    fab.layer.borderColor = [UIColor colorWithRed:0.25 green:0.72 blue:1.0 alpha:0.85].CGColor;
-    [fab addTarget:self action:@selector(toggleQuickPanel) forControlEvents:UIControlEventTouchUpInside];
-    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleFabPan:)];
-    [fab addGestureRecognizer:pan];
-    [self.view addSubview:fab];
-    self.fabButton = fab;
-
-    UIView *panel = [[UIView alloc] init];
-    panel.translatesAutoresizingMaskIntoConstraints = NO;
-    panel.backgroundColor = [UIColor colorWithRed:0.06 green:0.09 blue:0.14 alpha:0.95];
-    panel.layer.cornerRadius = 22.0;
-    panel.layer.borderWidth = 1.4;
-    panel.layer.borderColor = [UIColor colorWithRed:0.25 green:0.65 blue:1.0 alpha:0.45].CGColor;
-    panel.hidden = YES;
-    panel.alpha = 0.0;
-    [self.view addSubview:panel];
-    self.quickPanel = panel;
-
-    UIStackView *stack = [[UIStackView alloc] init];
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.spacing = 9.0;
-    [panel addSubview:stack];
-
-    // Header
-    UIStackView *hdr = [[UIStackView alloc] init];
-    hdr.axis = UILayoutConstraintAxisHorizontal;
-    UILabel *lbl = [[UILabel alloc] init];
-    lbl.text = @"CarDeck · Menu Nhanh XL7";
-    lbl.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightHeavy];
-    lbl.textColor = [UIColor colorWithRed:0.45 green:0.82 blue:1.0 alpha:1.0];
-    [hdr addArrangedSubview:lbl];
-
-    UIButton *minBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    [minBtn setTitle:@"Thu gọn" forState:UIControlStateNormal];
-    minBtn.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightBold];
-    minBtn.tintColor = [UIColor colorWithWhite:0.80 alpha:1.0];
-    [minBtn addTarget:self action:@selector(toggleQuickPanel) forControlEvents:UIControlEventTouchUpInside];
-    [hdr addArrangedSubview:minBtn];
-    [stack addArrangedSubview:hdr];
-
-    // Row 1: Media Controls
-    UIStackView *mediaRow = [[UIStackView alloc] init];
-    mediaRow.axis = UILayoutConstraintAxisHorizontal;
-    mediaRow.spacing = 7.0;
-    mediaRow.distribution = UIStackViewDistributionFillEqually;
-    [mediaRow.heightAnchor constraintEqualToConstant:44.0].active = YES;
-
-    UIButton *prevB = [self makeDockBtn:@"⏮ Lùi" bg:[UIColor colorWithWhite:1.0 alpha:0.13]];
-    [prevB addTarget:self action:@selector(mediaPreviousTrack) forControlEvents:UIControlEventTouchUpInside];
-    [mediaRow addArrangedSubview:prevB];
-
-    UIButton *playB = [self makeDockBtn:@"⏯ Phát/Dừng" bg:[UIColor colorWithRed:0.12 green:0.48 blue:0.90 alpha:0.95]];
-    [playB addTarget:self action:@selector(toggleMediaPlayPause) forControlEvents:UIControlEventTouchUpInside];
-    [mediaRow addArrangedSubview:playB];
-
-    UIButton *nextB = [self makeDockBtn:@"Tiếp ⏭" bg:[UIColor colorWithWhite:1.0 alpha:0.13]];
-    [nextB addTarget:self action:@selector(mediaNextTrack) forControlEvents:UIControlEventTouchUpInside];
-    [mediaRow addArrangedSubview:nextB];
-
-    UIButton *fsB = [self makeDockBtn:@"⛶ Full" bg:[UIColor colorWithWhite:1.0 alpha:0.13]];
-    [fsB addTarget:self action:@selector(toggleVideoFullscreen) forControlEvents:UIControlEventTouchUpInside];
-    [mediaRow addArrangedSubview:fsB];
-    [stack addArrangedSubview:mediaRow];
-
-    // Row 2: Quick App Switcher
-    UIStackView *appRow = [[UIStackView alloc] init];
-    appRow.axis = UILayoutConstraintAxisHorizontal;
-    appRow.spacing = 7.0;
-    appRow.distribution = UIStackViewDistributionFillEqually;
-    [appRow.heightAnchor constraintEqualToConstant:46.0].active = YES;
-
-    UIButton *ytB = [self makeDockBtn:@"▶ YouTube" bg:[UIColor colorWithRed:0.86 green:0.12 blue:0.15 alpha:0.96]];
-    [ytB addTarget:self action:@selector(openYouTubeHome) forControlEvents:UIControlEventTouchUpInside];
-    [appRow addArrangedSubview:ytB];
-
-    UIButton *zingB = [self makeDockBtn:@"🎧 Zing MP3" bg:[UIColor colorWithRed:0.46 green:0.22 blue:0.84 alpha:0.95]];
-    [zingB addTarget:self action:@selector(openZingMP3) forControlEvents:UIControlEventTouchUpInside];
-    [appRow addArrangedSubview:zingB];
-
-    UIButton *portalB = [self makeDockBtn:@"⊞ Mọi App" bg:[UIColor colorWithRed:0.14 green:0.55 blue:0.35 alpha:0.95]];
-    [portalB addTarget:self action:@selector(togglePortalOverlay) forControlEvents:UIControlEventTouchUpInside];
-    [appRow addArrangedSubview:portalB];
-    [stack addArrangedSubview:appRow];
-
-    // Row 3: Telex Keyboard + Night Mode + Reload
-    UIStackView *utilRow = [[UIStackView alloc] init];
-    utilRow.axis = UILayoutConstraintAxisHorizontal;
-    utilRow.spacing = 7.0;
-    utilRow.distribution = UIStackViewDistributionFillEqually;
-    [utilRow.heightAnchor constraintEqualToConstant:44.0].active = YES;
-
-    UIButton *kbB = [self makeDockBtn:@"⌨ Phím Việt" bg:[UIColor colorWithRed:0.15 green:0.40 blue:0.70 alpha:0.95]];
-    [kbB addTarget:self action:@selector(handleQuickKeyboard) forControlEvents:UIControlEventTouchUpInside];
-    [utilRow addArrangedSubview:kbB];
-
-    UIButton *nightB = [self makeDockBtn:@"🌙 Lái Đêm" bg:[UIColor colorWithWhite:1.0 alpha:0.14]];
-    [nightB addTarget:self action:@selector(toggleNightMode) forControlEvents:UIControlEventTouchUpInside];
-    self.nightToggleBtn = nightB;
-    [utilRow addArrangedSubview:nightB];
-
-    UIButton *reloadB = [self makeDockBtn:@"↻ Tải lại" bg:[UIColor colorWithWhite:1.0 alpha:0.14]];
-    [reloadB addTarget:self action:@selector(reloadCurrentPage) forControlEvents:UIControlEventTouchUpInside];
-    [utilRow addArrangedSubview:reloadB];
-    [stack addArrangedSubview:utilRow];
-
-    NSLayoutConstraint *fabSide = cfg.quickMenuOnLeft
-        ? [fab.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:12.0]
-        : [fab.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12.0];
-    NSLayoutConstraint *panelSide = cfg.quickMenuOnLeft
-        ? [panel.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:12.0]
-        : [panel.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12.0];
-
-    [NSLayoutConstraint activateConstraints:@[
-        fabSide,
-        [fab.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor constant:-16.0],
-        [fab.widthAnchor constraintEqualToConstant:92.0],
-        [fab.heightAnchor constraintEqualToConstant:46.0],
-
-        panelSide,
-        [panel.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
-        [panel.widthAnchor constraintLessThanOrEqualToAnchor:self.view.widthAnchor multiplier:0.90],
-        [panel.widthAnchor constraintEqualToConstant:410.0],
-
-        [stack.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:12.0],
-        [stack.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-12.0],
-        [stack.topAnchor constraintEqualToAnchor:panel.topAnchor constant:12.0],
-        [stack.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor constant:-12.0]
-    ]];
-
-    fab.hidden = !cfg.quickMenuEnabled;
-    [self updateNightButtonTitle];
 }
 
 - (UIButton *)makeDockBtn:(NSString *)title bg:(UIColor *)bg {
@@ -477,63 +308,9 @@ static UIColor *CDColorFromHex(NSString *hex) {
     return b;
 }
 
-- (void)toggleQuickPanel {
-    self.quickExpanded = !self.quickExpanded;
-    [self updateNightButtonTitle];
-    if (self.quickExpanded) {
-        self.quickPanel.hidden = NO;
-        [self.view bringSubviewToFront:self.quickPanel];
-        [UIView animateWithDuration:0.20 animations:^{
-            self.quickPanel.alpha = 1.0;
-            self.fabButton.alpha = 0.0;
-        } completion:^(BOOL finished) {
-            self.fabButton.hidden = YES;
-        }];
-    } else {
-        self.fabButton.hidden = NO;
-        [UIView animateWithDuration:0.18 animations:^{
-            self.quickPanel.alpha = 0.0;
-            self.fabButton.alpha = 1.0;
-        } completion:^(BOOL finished) {
-            self.quickPanel.hidden = YES;
-        }];
-    }
-}
-
-- (void)handleFabPan:(UIPanGestureRecognizer *)pan {
-    UIView *v = pan.view;
-    if (!v) return;
-    CGPoint t = [pan translationInView:self.view];
-    CGPoint c = v.center;
-    c.y = MAX(48.0, MIN(self.view.bounds.size.height - 48.0, c.y + t.y));
-    v.center = c;
-    [pan setTranslation:CGPointZero inView:self.view];
-}
-
-- (void)openYouTubeHome {
-    if (self.quickExpanded) [self toggleQuickPanel];
-    [self loadURLString:@"https://m.youtube.com"];
-}
-
-- (void)openZingMP3 {
-    if (self.quickExpanded) [self toggleQuickPanel];
-    [self loadURLString:@"https://zingmp3.vn"];
-}
-
-- (void)reloadCurrentPage {
-    if (self.quickExpanded) [self toggleQuickPanel];
-    [self.webView reload];
-}
-
-- (void)handleQuickKeyboard {
-    if (self.quickExpanded) [self toggleQuickPanel];
-    [self toggleVietnameseKeyboard];
-}
-
 #pragma mark - Web App Portal Overlay
 
 - (void)togglePortalOverlay {
-    if (self.quickExpanded) [self toggleQuickPanel];
     if (self.portalOverlay) {
         [self dismissPortalOverlay];
         return;
@@ -780,7 +557,7 @@ static UIColor *CDColorFromHex(NSString *hex) {
     }];
 }
 
-#pragma mark - 10-inch Vietnamese Telex Keyboard + 1-Tap Tone Bar + 1-Tap YouTube Search
+#pragma mark - 10-inch Vietnamese Telex Keyboard + 1-Tap Tone Bar (No Word Suggestions)
 
 - (void)toggleVietnameseKeyboard {
     if (self.keyboardOverlay) {
@@ -823,31 +600,31 @@ static UIColor *CDColorFromHex(NSString *hex) {
     UIStackView *root = [[UIStackView alloc] init];
     root.translatesAutoresizingMaskIntoConstraints = NO;
     root.axis = UILayoutConstraintAxisVertical;
-    root.spacing = 6.0;
+    root.spacing = 7.0;
     [panel addSubview:root];
 
-    // Row 0: Search bar
+    // Row 0: Search bar (clean — no suggestion chips)
     UIStackView *topBar = [[UIStackView alloc] init];
     topBar.axis = UILayoutConstraintAxisHorizontal;
     topBar.spacing = 6.0;
-    [topBar.heightAnchor constraintEqualToConstant:42.0].active = YES;
+    [topBar.heightAnchor constraintEqualToConstant:44.0].active = YES;
 
     UITextField *tf = [[UITextField alloc] init];
     tf.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
     tf.textColor = [UIColor whiteColor];
-    tf.font = [UIFont systemFontOfSize:18.0 weight:UIFontWeightSemibold];
+    tf.font = [UIFont systemFontOfSize:19.0 weight:UIFontWeightSemibold];
     tf.layer.cornerRadius = 11.0;
     tf.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 1)];
     tf.leftViewMode = UITextFieldViewModeAlways;
     tf.userInteractionEnabled = NO;
     tf.attributedPlaceholder = [[NSAttributedString alloc]
-        initWithString:@"Gõ Telex Tiếng Việt hoặc chạm gợi ý YouTube..."
+        initWithString:@"Nhập Tiếng Việt (Telex)..."
             attributes:@{NSForegroundColorAttributeName: [UIColor colorWithWhite:0.60 alpha:1.0]}];
     self.kbPreviewField = tf;
     [topBar addArrangedSubview:tf];
 
     UIButton *clearB = [self makeDockBtn:@"Xóa" bg:[UIColor colorWithWhite:1.0 alpha:0.14]];
-    [clearB.widthAnchor constraintEqualToConstant:56.0].active = YES;
+    [clearB.widthAnchor constraintEqualToConstant:58.0].active = YES;
     [clearB addTarget:self action:@selector(kbClear) forControlEvents:UIControlEventTouchUpInside];
     [topBar addArrangedSubview:clearB];
 
@@ -862,36 +639,13 @@ static UIColor *CDColorFromHex(NSString *hex) {
     [topBar addArrangedSubview:closeB];
     [root addArrangedSubview:topBar];
 
-    // Row 1: One-tap YouTube suggestions
-    if (cfg.youtubeSuggestionsEnabled) {
-        UIScrollView *sc = [[UIScrollView alloc] init];
-        sc.showsHorizontalScrollIndicator = NO;
-        [sc.heightAnchor constraintEqualToConstant:36.0].active = YES;
-
-        UIStackView *chips = [[UIStackView alloc] init];
-        chips.translatesAutoresizingMaskIntoConstraints = NO;
-        chips.axis = UILayoutConstraintAxisHorizontal;
-        chips.spacing = 7.0;
-        [sc addSubview:chips];
-        [NSLayoutConstraint activateConstraints:@[
-            [chips.leadingAnchor constraintEqualToAnchor:sc.leadingAnchor],
-            [chips.trailingAnchor constraintEqualToAnchor:sc.trailingAnchor],
-            [chips.topAnchor constraintEqualToAnchor:sc.topAnchor],
-            [chips.bottomAnchor constraintEqualToAnchor:sc.bottomAnchor],
-            [chips.heightAnchor constraintEqualToAnchor:sc.heightAnchor]
-        ]];
-        self.kbSuggestionStack = chips;
-        [self reloadKBSuggestions:cfg.youtubePresets isLive:NO];
-        [root addArrangedSubview:sc];
-    }
-
-    // Row 2: One-tap Tone Bar + Quick Vietnamese Characters
+    // Row 1: One-tap Tone Bar + Quick Vietnamese Characters
     if (cfg.oneTapToneBarEnabled) {
         UIStackView *toneRow = [[UIStackView alloc] init];
         toneRow.axis = UILayoutConstraintAxisHorizontal;
         toneRow.spacing = 5.0;
         toneRow.distribution = UIStackViewDistributionFillProportionally;
-        [toneRow.heightAnchor constraintEqualToConstant:40.0].active = YES;
+        [toneRow.heightAnchor constraintEqualToConstant:42.0].active = YES;
 
         NSArray<NSDictionary *> *tones = @[
             @{@"t": @"Sắc ´",   @"v": @(CDVietnameseToneSac)},
@@ -916,12 +670,12 @@ static UIColor *CDColorFromHex(NSString *hex) {
         [root addArrangedSubview:toneRow];
     }
 
-    // Rows 3-6: Large QWERTY Telex keys
+    // Rows 2-5: Large QWERTY Telex keys
     UIStackView *keys = [[UIStackView alloc] init];
     keys.axis = UILayoutConstraintAxisVertical;
-    keys.spacing = 5.0;
+    keys.spacing = 6.0;
     keys.distribution = UIStackViewDistributionFillEqually;
-    [keys.heightAnchor constraintEqualToConstant:196.0].active = YES;
+    [keys.heightAnchor constraintEqualToConstant:208.0].active = YES;
     self.kbKeysContainer = keys;
     [self rebuildKBKeys];
     [root addArrangedSubview:keys];
@@ -1040,62 +794,8 @@ static UIColor *CDColorFromHex(NSString *hex) {
     return b;
 }
 
-- (void)reloadKBSuggestions:(NSArray<NSString *> *)list isLive:(BOOL)isLive {
-    if (!self.kbSuggestionStack) return;
-    for (UIView *v in self.kbSuggestionStack.arrangedSubviews) {
-        [self.kbSuggestionStack removeArrangedSubview:v];
-        [v removeFromSuperview];
-    }
-    for (NSString *text in list) {
-        if (![text isKindOfClass:[NSString class]] || text.length == 0) continue;
-        UIButton *chip = [UIButton buttonWithType:UIButtonTypeSystem];
-        [chip setTitle:[NSString stringWithFormat:@"  %@ %@  ", (isLive ? @"🔍" : @"🔥"), text] forState:UIControlStateNormal];
-        chip.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
-        chip.tintColor = [UIColor whiteColor];
-        chip.backgroundColor = isLive
-            ? [UIColor colorWithRed:0.16 green:0.30 blue:0.48 alpha:0.95]
-            : [UIColor colorWithRed:0.24 green:0.14 blue:0.18 alpha:0.95];
-        chip.layer.cornerRadius = 16.0;
-        chip.accessibilityHint = text;
-        [chip addTarget:self action:@selector(kbChipTap:) forControlEvents:UIControlEventTouchUpInside];
-        [self.kbSuggestionStack addArrangedSubview:chip];
-    }
-}
-
-- (void)scheduleLiveSuggest:(NSString *)q {
-    [self.suggestDebounce invalidate];
-    self.suggestDebounce = nil;
-    NSString *trimmed = [q stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if (trimmed.length < 2) {
-        [self reloadKBSuggestions:[CDTrollStoreConfig sharedConfig].youtubePresets isLive:NO];
-        return;
-    }
-    self.suggestDebounce = [NSTimer scheduledTimerWithTimeInterval:0.25 target:self selector:@selector(fetchLiveSuggest:) userInfo:trimmed repeats:NO];
-}
-
-- (void)fetchLiveSuggest:(NSTimer *)t {
-    NSString *q = t.userInfo;
-    if (q.length < 2) return;
-    [self.suggestTask cancel];
-    NSString *enc = [q stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];
-    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=vi&q=%@", enc ?: @""]];
-    if (!url) return;
-    __weak typeof(self) ws = self;
-    self.suggestTask = [[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
-        if (err || data.length == 0) return;
-        id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-        if ([json isKindOfClass:[NSArray class]] && ((NSArray *)json).count >= 2 && [json[1] isKindOfClass:[NSArray class]]) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [ws reloadKBSuggestions:json[1] isLive:YES];
-            });
-        }
-    }];
-    [self.suggestTask resume];
-}
-
 - (void)kbUpdateText:(NSString *)text {
     self.kbPreviewField.text = text;
-    [self scheduleLiveSuggest:text];
 }
 
 - (void)kbKeyTap:(UIButton *)s {
@@ -1136,13 +836,6 @@ static UIColor *CDColorFromHex(NSString *hex) {
     [self kbUpdateText:[cur substringToIndex:r.location]];
 }
 
-- (void)kbChipTap:(UIButton *)s {
-    NSString *q = s.accessibilityHint;
-    if (q.length == 0) return;
-    [self dismissKeyboardOverlay];
-    [self searchYouTubeQuery:q];
-}
-
 - (void)kbSubmit {
     NSString *q = [self.kbPreviewField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     [self dismissKeyboardOverlay];
@@ -1152,10 +845,6 @@ static UIColor *CDColorFromHex(NSString *hex) {
 }
 
 - (void)dismissKeyboardOverlay {
-    [self.suggestDebounce invalidate];
-    self.suggestDebounce = nil;
-    [self.suggestTask cancel];
-    self.suggestTask = nil;
     [self.keyboardOverlay removeFromSuperview];
     self.keyboardOverlay = nil;
 }
@@ -1163,7 +852,6 @@ static UIColor *CDColorFromHex(NSString *hex) {
 - (void)onSettingsChanged {
     dispatch_async(dispatch_get_main_queue(), ^{
         [self refreshNightMode];
-        self.fabButton.hidden = ![CDTrollStoreConfig sharedConfig].quickMenuEnabled || self.quickExpanded;
     });
 }
 
