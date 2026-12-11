@@ -1,0 +1,10 @@
+Package: com.di.cardeck
+Name: CarDeck (Suzuki XL7 10")
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: Tweak CarPlay kieu CarBridge toi uu man 10 inch Suzuki XL7 (iOS 15-16 Rootless): mo YouTube & moi app tren CarPlay, man chao mung Di, ban phim Tieng Viet Telex co lon + thanh dau 1 cham + goi y YouTube 1 cham, Menu Nhanh (media, chuyen app, che do lai dem), Settings Viet hoa.
+Maintainer: Di <duynguyendnhhb08@users.noreply.github.com>
+Author: Di
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000), preferenceloader
+Tag: compatible_min::ios15.0, compatible_max::ios16.7.99

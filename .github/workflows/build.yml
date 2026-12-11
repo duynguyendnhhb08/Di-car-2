@@ -1,0 +1,90 @@
+name: Build CarDeck (.deb Rootless)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-rootless-deb:
+    name: Build iOS 15-16 Rootless .deb on macOS
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Test Vietnamese Telex Engine natively on macOS
+        run: |
+          clang -fobjc-arc -framework Foundation src/CDTelexEngine.m tests/telex_test.m -o tests/telex_test
+          ./tests/telex_test
+
+      - name: Install Theos dependencies (ldid, dpkg, xz)
+        run: |
+          brew install ldid dpkg xz
+
+      - name: Setup Theos & iOS 16.5 SDK
+        run: |
+          export THEOS="$HOME/theos"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/sdks"
+          curl -fsSL "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" -o /tmp/iPhoneOS16.5.sdk.tar.xz
+          tar -xf /tmp/iPhoneOS16.5.sdk.tar.xz -C "$THEOS/sdks"
+          ls -la "$THEOS/sdks"
+
+      - name: Build CarDeck Rootless .deb package
+        env:
+          THEOS_PACKAGE_SCHEME: rootless
+          FINALPACKAGE: 1
+        run: |
+          make clean || true
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+
+      - name: Verify Rootless .deb metadata & layout
+        run: |
+          DEB_FILE=$(ls -t packages/*.deb | head -n 1)
+          echo "Built DEB: $DEB_FILE"
+          echo "DEB_FILE=$DEB_FILE" >> "$GITHUB_ENV"
+          dpkg-deb -I "$DEB_FILE"
+          dpkg-deb -c "$DEB_FILE"
+          # Ensure rootless /var/jb layout and arm64 architecture
+          dpkg-deb -I "$DEB_FILE" | grep -q "Architecture: iphoneos-arm64"
+          dpkg-deb -c "$DEB_FILE" | grep -q "/var/jb/Library/MobileSubstrate/DynamicLibraries/CarDeck.dylib"
+          dpkg-deb -c "$DEB_FILE" | grep -q "/var/jb/Library/PreferenceBundles/CarDeckPrefs.bundle/CarDeckPrefs"
+
+      - name: Upload .deb as GitHub Actions Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarDeck-rootless-deb
+          path: packages/*.deb
+          retention-days: 90
+
+      - name: Publish GitHub Release with direct .deb download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: CarDeck v1.0.0 (iOS 15–16 Rootless · Suzuki XL7 10")
+          draft: false
+          prerelease: false
+          make_latest: true
+          files: packages/*.deb
+          body: |
+            ## CarDeck v1.0.0 — Tối ưu CarPlay 10 inch Suzuki XL7 (iOS 15–16 Rootless)
+
+            ### Tính năng chính
+            - **Mở YouTube & mọi ứng dụng trên CarPlay** (kiểu CarBridge, ép ngang tối ưu màn 10 inch)
+            - **Màn hình chào mừng** `"Chào mừng Di đến với xe của bạn"` khi mở xe / kết nối CarPlay (tùy chỉnh lời chào & thời lượng)
+            - **Bàn phím Tiếng Việt Telex cỡ lớn** + **Thanh dấu 1 chạm** (`Sắc`, `Huyền`, `Hỏi`, `Ngã`, `Nặng`, `Xóa dấu` + `ă â đ ê ô ơ ư`) + **Gợi ý tìm kiếm YouTube 1 chạm** (preset + gợi ý YouTube trực tiếp)
+            - **Menu Nhanh nổi** (điều khiển Media, chuyển nhanh YouTube / Bản đồ / Portal Mọi App, bật nhanh Chế độ lái đêm chống chói ban đêm)
+            - **Cài đặt Việt hóa đầy đủ** trong *Cài đặt → CarDeck (Suzuki XL7)*
+
+            ### Cách cài đặt qua Sileo (Dopamine / palera1n Rootless)
+            1. Tải file `.deb` bên dưới trực tiếp trên iPhone (Safari).
+            2. Mở file bằng **Chia sẻ → Sileo** (hoặc mở qua Filza → Sileo).
+            3. Nhấn **Get / Cài đặt → Confirm → Respring**.
+            4. Vào **Cài đặt → CarDeck (Suzuki XL7)** để tùy chỉnh theo ý thích.
