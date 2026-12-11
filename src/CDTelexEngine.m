@@ -257,6 +257,9 @@ static NSInteger CDIndexForToneKey(unichar lowerKey) {
 
     NSString *word = currentWord ?: @"";
     unichar k = [key characterAtIndex:0];
+    if (!CDIsLetterChar(k)) {
+        return [word stringByAppendingString:key];
+    }
     BOOL kIsUpper = (k >= 'A' && k <= 'Z');
     unichar kl = kIsUpper ? (k + 32) : k;
 
