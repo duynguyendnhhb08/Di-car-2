@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_NAME="CarDeck"
-VERSION="1.2.0"
+VERSION="1.3.0"
 BUILD_DIR="build_trollstore"
 APP_BUNDLE="${BUILD_DIR}/Payload/${APP_NAME}.app"
 OUT_TIPA="packages/${APP_NAME}-${VERSION}-TrollStore.tipa"
@@ -87,7 +87,6 @@ xcrun --sdk iphoneos clang \
     -Itrollstore \
     -framework UIKit \
     -framework Foundation \
-    -framework CarPlay \
     -framework WebKit \
     -framework AVFoundation \
     -framework QuartzCore \
@@ -111,8 +110,8 @@ ldid -Strollstore/entitlements.plist "${APP_BUNDLE}/${APP_NAME}"
 echo "==> Verifying binary & embedded entitlements..."
 file "${APP_BUNDLE}/${APP_NAME}"
 ldid -e "${APP_BUNDLE}/${APP_NAME}" | tee /tmp/tipa-ents.plist
-grep -q "com.apple.developer.carplay-maps" /tmp/tipa-ents.plist
-grep -q "com.apple.developer.carplay-audio" /tmp/tipa-ents.plist
+grep -q "SBStarkCapable" /tmp/tipa-ents.plist
+grep -q "platform-application" /tmp/tipa-ents.plist
 
 echo "==> Packaging ${OUT_TIPA}..."
 (cd "${BUILD_DIR}" && zip -qr "../${OUT_TIPA}" Payload)

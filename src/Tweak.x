@@ -1,30 +1,28 @@
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import <dlfcn.h>
 #import "CDPreferences.h"
 #import "CDCarPlayManager.h"
+#import "CDCarPlaySceneHost.h"
 #import "CDVietnameseKeyboard.h"
 
-#pragma mark - Private Class Declarations (iOS 15-16 CarKit / DashBoard / SpringBoard)
+#pragma mark - Private Class Declarations (iOS 15-16 CarPlay.app / DashBoard / CarKit / SpringBoard)
 
 @interface CRCarPlayAppDeclaration : NSObject
 @property (nonatomic, copy) NSString *bundleIdentifier;
+@property (nonatomic, copy) NSString *bundlePath;
 @property (nonatomic, assign, getter=isSystemApp) BOOL systemApp;
 @property (nonatomic, assign) BOOL requiresGeoSupport;
 @property (nonatomic, assign) BOOL launchUsingSiri;
 @property (nonatomic, assign) BOOL launchNotificationsUsingSiri;
 @property (nonatomic, assign) BOOL supportsPlayMediaIntent;
 @property (nonatomic, assign) BOOL supportsAudio;
+@property (nonatomic, assign) BOOL supportsMaps;
 @property (nonatomic, assign) BOOL supportsCalling;
 @property (nonatomic, assign) BOOL supportsMessaging;
 @property (nonatomic, assign) BOOL supportsTemplates;
-@property (nonatomic, assign) BOOL supportsCharging;
-@property (nonatomic, assign) BOOL supportsParking;
-@property (nonatomic, assign) BOOL supportsQuickOrdering;
-@property (nonatomic, assign) BOOL supportsPublicSafety;
-@property (nonatomic, assign) BOOL supportsFueling;
-@property (nonatomic, assign) BOOL supportsDrivingTask;
 + (instancetype)declarationForAppRecord:(id)record;
 + (instancetype)declarationForAppProxy:(id)proxy;
 + (instancetype)declarationForBundleIdentifier:(NSString *)bundleID entitlements:(id)entitlements;
@@ -36,10 +34,7 @@
 @interface CRCarPlayAppPolicy : NSObject
 @property (nonatomic, assign, getter=isCarPlaySupported) BOOL carPlaySupported;
 @property (nonatomic, assign) BOOL canDisplayOnCarScreen;
-@property (nonatomic, assign) BOOL launchUsingSiri;
-@property (nonatomic, assign) BOOL launchNotificationsUsingSiri;
 @property (nonatomic, assign) BOOL showsNotifications;
-@property (nonatomic, assign) BOOL handlesCarIntents;
 @property (nonatomic, assign) BOOL launchUsingTemplateUI;
 @property (nonatomic, assign) BOOL badgesAppIcon;
 @end
@@ -49,12 +44,59 @@
 - (CRCarPlayAppPolicy *)effectivePolicyForAppDeclaration:(CRCarPlayAppDeclaration *)declaration inVehicleWithCertificateSerial:(NSData *)serial;
 @end
 
+@interface FBSApplicationLibraryConfiguration : NSObject
+@property (nonatomic, strong) Class applicationInfoClass;
+@property (nonatomic, strong) Class applicationPlaceholderClass;
+@property (nonatomic, assign) BOOL allowConcurrentLoading;
+@property (nonatomic, copy) BOOL (^installedApplicationFilter)(id appProxy, NSSet *tags);
+@end
+
+@interface FBSApplicationLibrary : NSObject
+- (instancetype)initWithConfiguration:(FBSApplicationLibraryConfiguration *)configuration;
+- (NSArray *)allInstalledApplications;
+- (id)applicationInfoForBundleIdentifier:(NSString *)bundleIdentifier;
+- (void)addApplicationProxy:(id)proxy withOverrideURL:(NSURL *)url;
+@end
+
+@interface CARApplication : NSObject
++ (id)_newApplicationLibrary;
+@end
+
+@interface CARApplicationInfo : NSObject
+- (NSString *)bundleIdentifier;
+- (NSURL *)bundleURL;
+- (NSString *)bundleType;
+- (NSArray *)tags;
+- (CRCarPlayAppDeclaration *)carPlayDeclaration;
+@end
+
+@interface CARApplicationLaunchInfo : NSObject
++ (id)launchInfoForApplication:(id)application withActivationSettings:(id)settings;
+@end
+
+@interface _CARDashboardHomeViewController : NSObject
+- (id)library;
+- (void)_handleAppLibraryRefresh;
+@end
+
 @interface DBApplicationInfo : NSObject
 - (NSString *)bundleIdentifier;
+- (NSURL *)bundleURL;
+- (NSString *)bundleType;
+- (NSArray *)tags;
+- (CRCarPlayAppDeclaration *)carPlayDeclaration;
 - (BOOL)presentsFullScreen;
-- (BOOL)supportsDashboardNavigation;
 - (BOOL)isHidden;
 - (BOOL)isPlaceholder;
+@end
+
+@interface DBApplicationLaunchInfo : NSObject
++ (id)launchInfoForApplication:(id)application withActivationSettings:(id)settings;
+@end
+
+@interface _DBDashboardHomeViewController : NSObject
+- (id)library;
+- (void)_handleAppLibraryRefresh;
 @end
 
 @interface SBApplicationInfo : NSObject
@@ -64,6 +106,10 @@
 
 @interface CARSessionStatus : NSObject
 - (void)_notifyDidConnectSession:(id)session;
+@end
+
+@interface SBSuspendedUnderLockManager : NSObject
+- (BOOL)_shouldBeBackgroundUnderLockForScene:(id)scene withSettings:(id)settings;
 @end
 
 #pragma mark - Helpers
@@ -85,17 +131,32 @@ static NSString *CDExtractBundleIDFromObject(id obj) {
     if (!obj) return nil;
     if ([obj isKindOfClass:[NSString class]]) return (NSString *)obj;
     if ([obj respondsToSelector:@selector(bundleIdentifier)]) {
-        id bid = [obj performSelector:@selector(bundleIdentifier)];
+        id bid = ((id (*)(id, SEL))objc_msgSend)(obj, @selector(bundleIdentifier));
         if ([bid isKindOfClass:[NSString class]] && ((NSString *)bid).length > 0) return bid;
     }
-    if ([obj respondsToSelector:@selector(applicationIdentifier)]) {
-        id aid = [obj performSelector:@selector(applicationIdentifier)];
+    SEL appIdSel = NSSelectorFromString(@"applicationIdentifier");
+    if ([obj respondsToSelector:appIdSel]) {
+        id aid = ((id (*)(id, SEL))objc_msgSend)(obj, appIdSel);
         if ([aid isKindOfClass:[NSString class]] && ((NSString *)aid).length > 0) return aid;
     }
     return nil;
 }
 
-static CRCarPlayAppDeclaration *CDSynthesizeCarPlayDeclaration(Class declClass, NSString *bundleID, CRCarPlayAppDeclaration *existing) {
+static id CDGetIvarObj(id obj, const char *ivarName) {
+    if (!obj || !ivarName) return nil;
+    Ivar iv = class_getInstanceVariable(object_getClass(obj), ivarName);
+    if (!iv) return nil;
+    return object_getIvar(obj, iv);
+}
+
+static void CDSetIvarObj(id obj, const char *ivarName, id value) {
+    if (!obj || !ivarName) return;
+    Ivar iv = class_getInstanceVariable(object_getClass(obj), ivarName);
+    if (!iv) return;
+    object_setIvar(obj, iv, value);
+}
+
+static CRCarPlayAppDeclaration *CDSynthesizeCarPlayDeclaration(Class declClass, NSString *bundleID, id bundleURLOrPath, CRCarPlayAppDeclaration *existing) {
     if (bundleID.length == 0) return existing;
     CDPreferences *prefs = [CDPreferences sharedPreferences];
     if (!prefs.enabled || ![prefs isBundleIDBridged:bundleID]) {
@@ -103,27 +164,86 @@ static CRCarPlayAppDeclaration *CDSynthesizeCarPlayDeclaration(Class declClass, 
     }
 
     CRCarPlayAppDeclaration *decl = existing;
-    if (!decl && declClass) {
-        decl = [[declClass alloc] init];
+    if (!decl) {
+        Class cls = declClass ?: objc_getClass("CRCarPlayAppDeclaration");
+        if (cls) {
+            decl = [[cls alloc] init];
+        }
     }
     if (!decl) return nil;
 
     if ([decl respondsToSelector:@selector(setBundleIdentifier:)]) {
         decl.bundleIdentifier = bundleID;
     }
+    if (bundleURLOrPath && [decl respondsToSelector:@selector(setBundlePath:)]) {
+        if ([bundleURLOrPath isKindOfClass:[NSURL class]]) {
+            decl.bundlePath = ((NSURL *)bundleURLOrPath).path;
+        } else if ([bundleURLOrPath isKindOfClass:[NSString class]]) {
+            decl.bundlePath = bundleURLOrPath;
+        }
+    }
     if ([decl respondsToSelector:@selector(setRequiresGeoSupport:)]) {
         decl.requiresGeoSupport = NO;
     }
-    if ([decl respondsToSelector:@selector(setSupportsAudio:)]) {
-        decl.supportsAudio = YES;
-    }
-    if ([decl respondsToSelector:@selector(setSupportsTemplates:)]) {
-        // Non-template apps (YouTube, Safari, TikTok, etc.) must NOT be forced into template-only mode
-        if (!existing) {
+    if (!existing) {
+        // Non-template apps (YouTube, Safari, TikTok...) MUST set supportsTemplates = NO
+        // and supportsMaps = YES so CarPlay puts their icon on the Home Screen without spinning up a template host
+        if ([decl respondsToSelector:@selector(setSupportsTemplates:)]) {
             decl.supportsTemplates = NO;
+        }
+        if ([decl respondsToSelector:@selector(setSupportsMaps:)]) {
+            decl.supportsMaps = YES;
+        }
+        if ([decl respondsToSelector:@selector(setSupportsAudio:)]) {
+            decl.supportsAudio = YES;
         }
     }
     return decl;
+}
+
+static void CDInjectDeclarationsIntoAppLibrary(id appLibrary) {
+    if (!appLibrary) return;
+    CDPreferences *prefs = [CDPreferences sharedPreferences];
+    if (!prefs.enabled) return;
+    if (![appLibrary respondsToSelector:@selector(allInstalledApplications)]) return;
+
+    @try {
+        NSArray *apps = [appLibrary allInstalledApplications];
+        for (id appInfo in apps) {
+            NSString *bid = CDExtractBundleIDFromObject(appInfo);
+            if (bid.length == 0 || ![prefs isBundleIDBridged:bid]) continue;
+
+            // Skip stock hidden apple daemons
+            if ([bid hasPrefix:@"com.apple."] &&
+                ![bid isEqualToString:@"com.apple.mobilesafari"] &&
+                ![bid isEqualToString:@"com.apple.Maps"] &&
+                ![bid isEqualToString:@"com.apple.Music"] &&
+                ![bid isEqualToString:@"com.apple.tv"]) {
+                continue;
+            }
+
+            id existingDecl = CDGetIvarObj(appInfo, "_carPlayDeclaration");
+            if (!existingDecl && [appInfo respondsToSelector:@selector(carPlayDeclaration)]) {
+                existingDecl = [appInfo carPlayDeclaration];
+            }
+
+            if (!existingDecl) {
+                id bURL = [appInfo respondsToSelector:@selector(bundleURL)] ? [appInfo bundleURL] : nil;
+                CRCarPlayAppDeclaration *decl = CDSynthesizeCarPlayDeclaration(nil, bid, bURL, nil);
+                if (decl) {
+                    CDSetIvarObj(appInfo, "_carPlayDeclaration", decl);
+                    NSArray *oldTags = CDGetIvarObj(appInfo, "_tags");
+                    NSMutableArray *newTags = [NSMutableArray arrayWithObject:@"CarDeckBridged"];
+                    if ([oldTags isKindOfClass:[NSArray class]]) {
+                        [newTags addObjectsFromArray:oldTags];
+                    }
+                    CDSetIvarObj(appInfo, "_tags", [newTags copy]);
+                }
+            }
+        }
+    } @catch (NSException *ex) {
+        NSLog(@"[CarDeck] CDInjectDeclarationsIntoAppLibrary exception: %@", ex);
+    }
 }
 
 static CRCarPlayAppPolicy *CDApplyBridgedCarPlayPolicy(CRCarPlayAppPolicy *policy, CRCarPlayAppDeclaration *decl) {
@@ -156,78 +276,164 @@ static CRCarPlayAppPolicy *CDApplyBridgedCarPlayPolicy(CRCarPlayAppPolicy *polic
         outPolicy.badgesAppIcon = YES;
     }
     if ([outPolicy respondsToSelector:@selector(setLaunchUsingTemplateUI:)]) {
-        // Render full UI scene on CarPlay 10-inch screen instead of blocking non-template apps
         outPolicy.launchUsingTemplateUI = NO;
     }
     return outPolicy;
 }
 
-#pragma mark - Group 1: CarKit App Declaration & Policy Hooks (Exposes YouTube & All Bridged Apps on CarPlay Home Screen & Settings)
-
-%group CDCarPlayDeclarationHooks
-
-%hook CRCarPlayAppDeclaration
-
-+ (instancetype)declarationForAppRecord:(id)record {
-    CRCarPlayAppDeclaration *orig = %orig;
-    NSString *bid = CDExtractBundleIDFromObject(record);
-    return CDSynthesizeCarPlayDeclaration(self, bid, orig);
+static BOOL CDIsCarDeckBridgedAppInfo(id appInfo) {
+    if (!appInfo) return NO;
+    id tags = [appInfo respondsToSelector:@selector(tags)] ? [appInfo tags] : CDGetIvarObj(appInfo, "_tags");
+    return ([tags isKindOfClass:[NSArray class]] && [tags containsObject:@"CarDeckBridged"]);
 }
 
-+ (instancetype)declarationForAppProxy:(id)proxy {
-    CRCarPlayAppDeclaration *orig = %orig;
-    NSString *bid = CDExtractBundleIDFromObject(proxy);
-    return CDSynthesizeCarPlayDeclaration(self, bid, orig);
+static void CDSendLaunchToSpringBoard(NSString *bundleID) {
+    if (bundleID.length == 0) return;
+    [CDPreferences writeIPCCommand:@{@"bundleID": bundleID}
+                darwinNotification:CDLaunchAppDarwinNotification];
 }
 
-+ (instancetype)declarationForBundleIdentifier:(NSString *)bundleID entitlements:(id)entitlements {
-    CRCarPlayAppDeclaration *orig = %orig;
-    return CDSynthesizeCarPlayDeclaration(self, bundleID, orig);
+#pragma mark - Group 1: FBSApplicationLibrary & CarPlay App Loader (THE KEY FOR SHOWING YOUTUBE ON CARPLAY HOME SCREEN!)
+
+%group CDFBSAppLibraryHooks
+
+%hook FBSApplicationLibraryConfiguration
+
+- (void)setInstalledApplicationFilter:(BOOL (^)(id appProxy, NSSet *tags))filter {
+    CDPreferences *prefs = [CDPreferences sharedPreferences];
+    if (!prefs.enabled || !filter) {
+        %orig;
+        return;
+    }
+    BOOL (^wrapped)(id, NSSet *) = ^BOOL(id appProxy, NSSet *tags) {
+        if (filter(appProxy, tags)) {
+            return YES;
+        }
+        NSString *bid = CDExtractBundleIDFromObject(appProxy);
+        if (bid.length > 0 && [prefs isBundleIDBridged:bid]) {
+            // Skip Apple internal daemons
+            if ([bid hasPrefix:@"com.apple."] &&
+                ![bid isEqualToString:@"com.apple.mobilesafari"] &&
+                ![bid isEqualToString:@"com.apple.Maps"] &&
+                ![bid isEqualToString:@"com.apple.Music"] &&
+                ![bid isEqualToString:@"com.apple.tv"]) {
+                return NO;
+            }
+            return YES;
+        }
+        return NO;
+    };
+    %orig(wrapped);
 }
 
-+ (instancetype)declarationForBundleIdentifier:(NSString *)bundleID entitlements:(id)entitlements infoPlistProxy:(id)proxy {
-    CRCarPlayAppDeclaration *orig = %orig;
-    return CDSynthesizeCarPlayDeclaration(self, bundleID, orig);
-}
+%end
 
-+ (instancetype)declarationForBundleIdentifier:(NSString *)bundleID infoPropertyList:(id)plist entitlements:(id)entitlements {
-    CRCarPlayAppDeclaration *orig = %orig;
-    return CDSynthesizeCarPlayDeclaration(self, bundleID, orig);
-}
+%hook FBSApplicationLibrary
 
-+ (instancetype)declarationForBundleIdentifier:(NSString *)bundleID infoPropertyList:(id)plist entitlements:(id)entitlements isInternal:(BOOL)isInternal {
-    CRCarPlayAppDeclaration *orig = %orig;
-    return CDSynthesizeCarPlayDeclaration(self, bundleID, orig);
+- (instancetype)initWithConfiguration:(FBSApplicationLibraryConfiguration *)configuration {
+    id lib = %orig;
+    if (lib && configuration) {
+        NSString *clsName = NSStringFromClass(configuration.applicationInfoClass) ?: @"";
+        if ([clsName containsString:@"CARApplicationInfo"] ||
+            [clsName containsString:@"DBApplicationInfo"] ||
+            [[NSBundle mainBundle].bundleIdentifier isEqualToString:@"com.apple.CarPlayApp"]) {
+            CDInjectDeclarationsIntoAppLibrary(lib);
+        }
+    }
+    return lib;
 }
 
 %end
 
 %end
 
-%group CDCarPlayPolicyHooks
+#pragma mark - Group 2: iOS 15 CARApplication / CARApplicationInfo / CARApplicationLaunchInfo
 
-%hook CRCarPlayAppPolicyEvaluator
+%group CDCARApplicationHooks
 
-- (CRCarPlayAppPolicy *)effectivePolicyForAppDeclaration:(CRCarPlayAppDeclaration *)declaration {
-    CRCarPlayAppPolicy *policy = %orig;
-    return CDApplyBridgedCarPlayPolicy(policy, declaration);
-}
+%hook CARApplication
 
-- (CRCarPlayAppPolicy *)effectivePolicyForAppDeclaration:(CRCarPlayAppDeclaration *)declaration
-                          inVehicleWithCertificateSerial:(NSData *)serial {
-    CRCarPlayAppPolicy *policy = %orig;
-    return CDApplyBridgedCarPlayPolicy(policy, declaration);
++ (id)_newApplicationLibrary {
+    id lib = %orig;
+    CDInjectDeclarationsIntoAppLibrary(lib);
+    return lib;
 }
 
 %end
 
 %end
 
-#pragma mark - Group 2: DashBoard / SpringBoard CarPlay Hosting (iOS 15-16)
+%group CDCARApplicationInfoHooks
+
+%hook CARApplicationInfo
+
+- (CRCarPlayAppDeclaration *)carPlayDeclaration {
+    CRCarPlayAppDeclaration *decl = %orig;
+    if (!decl) {
+        NSString *bid = [self respondsToSelector:@selector(bundleIdentifier)] ? [self bundleIdentifier] : nil;
+        id bURL = [self respondsToSelector:@selector(bundleURL)] ? [self bundleURL] : nil;
+        decl = CDSynthesizeCarPlayDeclaration(nil, bid, bURL, nil);
+        if (decl) {
+            CDSetIvarObj(self, "_carPlayDeclaration", decl);
+        }
+    }
+    return decl;
+}
+
+%end
+
+%end
+
+%group CDCARLaunchHooks
+
+%hook CARApplicationLaunchInfo
+
++ (id)launchInfoForApplication:(id)application withActivationSettings:(id)settings {
+    if (CDIsCarDeckBridgedAppInfo(application)) {
+        NSString *bid = CDExtractBundleIDFromObject(application);
+        CDSendLaunchToSpringBoard(bid);
+        return nil;
+    }
+    return %orig;
+}
+
+%end
+
+%end
+
+%group CDCARDashboardHomeHooks
+
+%hook _CARDashboardHomeViewController
+
+- (void)_handleAppLibraryRefresh {
+    if ([self respondsToSelector:@selector(library)]) {
+        CDInjectDeclarationsIntoAppLibrary([self library]);
+    }
+    %orig;
+}
+
+%end
+
+%end
+
+#pragma mark - Group 3: iOS 16 DashBoard (DBApplicationInfo / DBApplicationLaunchInfo / _DBDashboardHomeViewController)
 
 %group CDDashBoardAppInfoHooks
 
 %hook DBApplicationInfo
+
+- (CRCarPlayAppDeclaration *)carPlayDeclaration {
+    CRCarPlayAppDeclaration *decl = %orig;
+    if (!decl) {
+        NSString *bid = [self respondsToSelector:@selector(bundleIdentifier)] ? [self bundleIdentifier] : nil;
+        id bURL = [self respondsToSelector:@selector(bundleURL)] ? [self bundleURL] : nil;
+        decl = CDSynthesizeCarPlayDeclaration(nil, bid, bURL, nil);
+        if (decl) {
+            CDSetIvarObj(self, "_carPlayDeclaration", decl);
+        }
+    }
+    return decl;
+}
 
 - (BOOL)presentsFullScreen {
     CDPreferences *prefs = [CDPreferences sharedPreferences];
@@ -266,6 +472,101 @@ static CRCarPlayAppPolicy *CDApplyBridgedCarPlayPolicy(CRCarPlayAppPolicy *polic
 
 %end
 
+%group CDDBLaunchHooks
+
+%hook DBApplicationLaunchInfo
+
++ (id)launchInfoForApplication:(id)application withActivationSettings:(id)settings {
+    if (CDIsCarDeckBridgedAppInfo(application)) {
+        NSString *bid = CDExtractBundleIDFromObject(application);
+        CDSendLaunchToSpringBoard(bid);
+        return nil;
+    }
+    return %orig;
+}
+
+%end
+
+%end
+
+%group CDDBDashboardHomeHooks
+
+%hook _DBDashboardHomeViewController
+
+- (void)_handleAppLibraryRefresh {
+    if ([self respondsToSelector:@selector(library)]) {
+        CDInjectDeclarationsIntoAppLibrary([self library]);
+    }
+    %orig;
+}
+
+%end
+
+%end
+
+#pragma mark - Group 4: CarKit Declaration & Policy Evaluator (CarPlay.app, SpringBoard, Preferences)
+
+%group CDCarPlayDeclarationHooks
+
+%hook CRCarPlayAppDeclaration
+
++ (instancetype)declarationForAppRecord:(id)record {
+    CRCarPlayAppDeclaration *orig = %orig;
+    NSString *bid = CDExtractBundleIDFromObject(record);
+    return CDSynthesizeCarPlayDeclaration(self, bid, nil, orig);
+}
+
++ (instancetype)declarationForAppProxy:(id)proxy {
+    CRCarPlayAppDeclaration *orig = %orig;
+    NSString *bid = CDExtractBundleIDFromObject(proxy);
+    return CDSynthesizeCarPlayDeclaration(self, bid, nil, orig);
+}
+
++ (instancetype)declarationForBundleIdentifier:(NSString *)bundleID entitlements:(id)entitlements {
+    CRCarPlayAppDeclaration *orig = %orig;
+    return CDSynthesizeCarPlayDeclaration(self, bundleID, nil, orig);
+}
+
++ (instancetype)declarationForBundleIdentifier:(NSString *)bundleID entitlements:(id)entitlements infoPlistProxy:(id)proxy {
+    CRCarPlayAppDeclaration *orig = %orig;
+    return CDSynthesizeCarPlayDeclaration(self, bundleID, nil, orig);
+}
+
++ (instancetype)declarationForBundleIdentifier:(NSString *)bundleID infoPropertyList:(id)plist entitlements:(id)entitlements {
+    CRCarPlayAppDeclaration *orig = %orig;
+    return CDSynthesizeCarPlayDeclaration(self, bundleID, nil, orig);
+}
+
++ (instancetype)declarationForBundleIdentifier:(NSString *)bundleID infoPropertyList:(id)plist entitlements:(id)entitlements isInternal:(BOOL)isInternal {
+    CRCarPlayAppDeclaration *orig = %orig;
+    return CDSynthesizeCarPlayDeclaration(self, bundleID, nil, orig);
+}
+
+%end
+
+%end
+
+%group CDCarPlayPolicyHooks
+
+%hook CRCarPlayAppPolicyEvaluator
+
+- (CRCarPlayAppPolicy *)effectivePolicyForAppDeclaration:(CRCarPlayAppDeclaration *)declaration {
+    CRCarPlayAppPolicy *policy = %orig;
+    return CDApplyBridgedCarPlayPolicy(policy, declaration);
+}
+
+- (CRCarPlayAppPolicy *)effectivePolicyForAppDeclaration:(CRCarPlayAppDeclaration *)declaration
+                          inVehicleWithCertificateSerial:(NSData *)serial {
+    CRCarPlayAppPolicy *policy = %orig;
+    return CDApplyBridgedCarPlayPolicy(policy, declaration);
+}
+
+%end
+
+%end
+
+#pragma mark - Group 5: SpringBoard Lock Persistence & Support
+
 %group CDSBApplicationInfoHooks
 
 %hook SBApplicationInfo
@@ -279,6 +580,33 @@ static CRCarPlayAppPolicy *CDApplyBridgedCarPlayPolicy(CRCarPlayAppPolicy *polic
         }
     }
     return %orig;
+}
+
+%end
+
+%end
+
+%group CDSBLockHooks
+
+%hook SBSuspendedUnderLockManager
+
+- (BOOL)_shouldBeBackgroundUnderLockForScene:(id)scene withSettings:(id)settings {
+    BOOL shouldBg = %orig;
+    if (shouldBg && scene) {
+        @try {
+            id client = [scene respondsToSelector:NSSelectorFromString(@"client")]
+                ? ((id (*)(id, SEL))objc_msgSend)(scene, NSSelectorFromString(@"client"))
+                : nil;
+            id proc = (client && [client respondsToSelector:NSSelectorFromString(@"process")])
+                ? ((id (*)(id, SEL))objc_msgSend)(client, NSSelectorFromString(@"process"))
+                : nil;
+            NSString *bid = CDExtractBundleIDFromObject(proc);
+            if ([[CDCarPlaySceneHost sharedHost] isBundleIDHosted:bid]) {
+                return NO;
+            }
+        } @catch (NSException *ex) {}
+    }
+    return shouldBg;
 }
 
 %end
@@ -300,7 +628,7 @@ static CRCarPlayAppPolicy *CDApplyBridgedCarPlayPolicy(CRCarPlayAppPolicy *polic
 
 %end
 
-#pragma mark - Group 3: Client App Bridge & 10-inch Suzuki XL7 Telex Keyboard Hooks
+#pragma mark - Group 6: Client App Bridge & 10-inch Suzuki XL7 Telex Keyboard Hooks
 
 %group CDClientAppHooks
 
@@ -346,7 +674,19 @@ static CRCarPlayAppPolicy *CDApplyBridgedCarPlayPolicy(CRCarPlayAppPolicy *polic
 
 %end
 
-#pragma mark - YouTube In-App Search IPC Listener
+#pragma mark - Darwin IPC Callbacks
+
+static void CDLaunchAppIPCCallback(CFNotificationCenterRef center,
+                                   void *observer,
+                                   CFStringRef name,
+                                   const void *object,
+                                   CFDictionaryRef userInfo) {
+    NSDictionary *payload = [CDPreferences readIPCCommand];
+    NSString *bid = payload[@"bundleID"];
+    if (bid.length > 0) {
+        [[CDCarPlaySceneHost sharedHost] launchHostedAppWithBundleID:bid];
+    }
+}
 
 static void CDYouTubeSearchIPCCallback(CFNotificationCenterRef center,
                                        void *observer,
@@ -378,51 +718,91 @@ static void CDYouTubeSearchIPCCallback(CFNotificationCenterRef center,
             return;
         }
 
-        BOOL isCarPlayHost = ([bundleID isEqualToString:@"com.apple.springboard"] ||
-                              [bundleID isEqualToString:@"com.apple.CarPlayApp"] ||
-                              [bundleID isEqualToString:@"com.apple.CarPlayTemplateUIHost"] ||
-                              [procName isEqualToString:@"SpringBoard"] ||
-                              [procName isEqualToString:@"carplayd"] ||
-                              [procName isEqualToString:@"carkitd"]);
+        BOOL isSpringBoard = ([bundleID isEqualToString:@"com.apple.springboard"] || [procName isEqualToString:@"SpringBoard"]);
+        BOOL isCarPlayApp = ([bundleID isEqualToString:@"com.apple.CarPlayApp"] || [procName isEqualToString:@"CarPlay"]);
+        BOOL isCarDaemon = ([bundleID isEqualToString:@"com.apple.CarPlayTemplateUIHost"] ||
+                            [procName isEqualToString:@"carplayd"] ||
+                            [procName isEqualToString:@"carkitd"]);
         BOOL isPreferences = [bundleID isEqualToString:@"com.apple.Preferences"];
 
-        // Eagerly load CarKit & DashBoard frameworks in CarPlay hosts and Preferences
-        // so CRCarPlayAppDeclaration / CRCarPlayAppPolicyEvaluator / DBApplicationInfo are guaranteed present before %init!
-        if (isCarPlayHost || isPreferences) {
+        // Eagerly load CarKit & DashBoard frameworks so runtime classes exist before %init
+        if (isSpringBoard || isCarPlayApp || isCarDaemon || isPreferences) {
             dlopen("/System/Library/PrivateFrameworks/CarKit.framework/CarKit", RTLD_NOW);
-            if (isCarPlayHost) {
+            if (isSpringBoard || isCarPlayApp || isCarDaemon) {
                 dlopen("/System/Library/PrivateFrameworks/DashBoard.framework/DashBoard", RTLD_NOW);
             }
         }
 
+        // 1. FBSApplicationLibrary hooks in CarPlayApp & SpringBoard (critical for populating YouTube icon on CarPlay Home!)
+        if ((isCarPlayApp || isSpringBoard) && objc_getClass("FBSApplicationLibraryConfiguration") != Nil && objc_getClass("FBSApplicationLibrary") != Nil) {
+            %init(CDFBSAppLibraryHooks);
+        }
+
+        // 2. iOS 15 CAR* hooks (CarPlay.app)
+        if (objc_getClass("CARApplication") != Nil) {
+            %init(CDCARApplicationHooks);
+        }
+        if (objc_getClass("CARApplicationInfo") != Nil) {
+            %init(CDCARApplicationInfoHooks);
+        }
+        if (objc_getClass("CARApplicationLaunchInfo") != Nil) {
+            %init(CDCARLaunchHooks);
+        }
+        if (objc_getClass("_CARDashboardHomeViewController") != Nil) {
+            %init(CDCARDashboardHomeHooks);
+        }
+
+        // 3. iOS 16 DashBoard DB* hooks
+        if (objc_getClass("DBApplicationInfo") != Nil) {
+            %init(CDDashBoardAppInfoHooks);
+        }
+        if (objc_getClass("DBApplicationLaunchInfo") != Nil) {
+            %init(CDDBLaunchHooks);
+        }
+        if (objc_getClass("_DBDashboardHomeViewController") != Nil) {
+            %init(CDDBDashboardHomeHooks);
+        }
+
+        // 4. CarKit Declaration & Policy hooks (CarPlayApp, SpringBoard, carplayd, carkitd, Preferences)
         if (objc_getClass("CRCarPlayAppDeclaration") != Nil) {
             %init(CDCarPlayDeclarationHooks);
         }
         if (objc_getClass("CRCarPlayAppPolicyEvaluator") != Nil) {
             %init(CDCarPlayPolicyHooks);
         }
-        if (objc_getClass("DBApplicationInfo") != Nil) {
-            %init(CDDashBoardAppInfoHooks);
+
+        // 5. SpringBoard hooks & live scene host listener
+        if (isSpringBoard) {
+            if (objc_getClass("SBApplicationInfo") != Nil) {
+                %init(CDSBApplicationInfoHooks);
+            }
+            if (objc_getClass("SBSuspendedUnderLockManager") != Nil) {
+                %init(CDSBLockHooks);
+            }
+            CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
+                                            NULL,
+                                            CDLaunchAppIPCCallback,
+                                            (__bridge CFStringRef)CDLaunchAppDarwinNotification,
+                                            NULL,
+                                            CFNotificationSuspensionBehaviorDeliverImmediately);
         }
-        if (objc_getClass("SBApplicationInfo") != Nil) {
-            %init(CDSBApplicationInfoHooks);
-        }
+
         if (objc_getClass("CARSessionStatus") != Nil) {
             %init(CDCarSessionHooks);
         }
 
-        if (isCarPlayHost && ([procName isEqualToString:@"SpringBoard"] || [bundleID isEqualToString:@"com.apple.CarPlayApp"])) {
+        if (isSpringBoard || isCarPlayApp) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 [[CDCarPlayManager sharedManager] startMonitoring];
             });
         }
 
-        // Do not hook UIKit text fields inside Settings.app itself
+        // Never hook UIKit text fields inside Preferences.app
         if (isPreferences) {
             return;
         }
 
-        // Initialize UIKit / Telex Keyboard / XL7 10" landscape bridge hooks in GUI apps
+        // 6. Client app hooks (Telex Keyboard + 10-inch XL7 landscape)
         if ([bundleID length] > 0 && ![bundleID hasSuffix:@".extension"] && objc_getClass("UIApplication") != Nil) {
             %init(CDClientAppHooks);
 

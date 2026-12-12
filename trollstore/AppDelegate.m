@@ -9,7 +9,7 @@
 - (UISceneConfiguration *)application:(UIApplication *)application
 configurationForConnectingSceneSession:(UISceneSession *)connectingSceneSession
                                options:(UISceneConnectionOptions *)options {
-    if ([connectingSceneSession.role isEqualToString:@"CPTemplateApplicationSceneSessionRoleApplication"]) {
+    if ([connectingSceneSession.role isEqualToString:@"UIWindowSceneSessionRoleCarPlay"]) {
         return [[UISceneConfiguration alloc] initWithName:@"CarPlayConfiguration" sessionRole:connectingSceneSession.role];
     }
     return [[UISceneConfiguration alloc] initWithName:@"PhoneConfiguration" sessionRole:connectingSceneSession.role];

@@ -78,6 +78,32 @@ extern char **environ;
     [CDPrefsStorage postDarwinNotification:@"com.di.cardeck/previewKeyboard"];
 }
 
+- (void)showDiagnosticStatus {
+    NSString *iosVer = [[UIDevice currentDevice] systemVersion] ?: @"?";
+    BOOL dylibExists = [[NSFileManager defaultManager] fileExistsAtPath:@"/var/jb/Library/MobileSubstrate/DynamicLibraries/CarDeck.dylib"];
+    BOOL enabled = [[CDPrefsStorage valueForKey:@"enabled" defaultValue:@YES] boolValue];
+    BOOL bridgeAll = [[CDPrefsStorage valueForKey:@"bridgeAllApps" defaultValue:@YES] boolValue];
+    NSArray *ids = [CDPrefsStorage valueForKey:@"bridgedBundleIDs" defaultValue:@[]];
+    BOOL ytListed = bridgeAll || ([ids isKindOfClass:[NSArray class]] && [ids containsObject:@"com.google.ios.youtube"]);
+
+    NSString *msg = [NSString stringWithFormat:
+        @"• iOS: %@\n"
+        @"• CarDeck.dylib (Rootless): %@\n"
+        @"• Trạng thái CarDeck: %@\n"
+        @"• YouTube trên CarPlay: %@\n\n"
+        @"Lưu ý: Sau khi cài/cập nhật, hãy bấm Respring và rút cắm lại cáp CarPlay (hoặc mở Cài đặt → Cài đặt chung → CarPlay → Tùy chỉnh).",
+        iosVer,
+        dylibExists ? @"Đã cài (/var/jb)" : @"Không tìm thấy",
+        enabled ? @"ĐANG BẬT" : @"ĐANG TẮT",
+        ytListed ? @"ĐÃ BẬT (com.google.ios.youtube)" : @"Chưa chọn"];
+
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Trạng Thái CarDeck v1.3.0"
+                                                                message:msg
+                                                         preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:ac animated:YES completion:nil];
+}
+
 - (void)resetDefaults {
     UIAlertController *alert = [UIAlertController
         alertControllerWithTitle:@"Khôi Phục Mặc Định?"

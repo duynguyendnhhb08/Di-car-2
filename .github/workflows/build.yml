@@ -89,8 +89,8 @@ jobs:
       - name: Publish GitHub Release with direct .deb & .tipa downloads
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: CarDeck v1.2.0 (Sileo Rootless .deb + TrollStore .tipa · Suzuki XL7 10")
+          tag_name: v1.3.0
+          name: CarDeck v1.3.0 (Sileo Rootless .deb + TrollStore SBStarkCapable .tipa · Suzuki XL7 10")
           draft: false
           prerelease: false
           make_latest: true
@@ -98,15 +98,17 @@ jobs:
             packages/*.deb
             packages/*.tipa
           body: |
-            ## CarDeck v1.2.0 — Tối ưu CarPlay 10 inch Suzuki XL7
+            ## CarDeck v1.3.0 — Sửa Triệt Để Hiển Thị YouTube & CarDeck Trên CarPlay (Suzuki XL7 10")
 
-            ### Thay đổi ở bản v1.2.0
-            - **Sửa lỗi YouTube không hiện trên màn hình chính CarPlay (bản Sileo `.deb`)**: nạp chủ động `CarKit.framework` & `DashBoard.framework`, hook `CRCarPlayAppDeclaration` + `CRCarPlayAppPolicyEvaluator` + `DBApplicationInfo` + `SBApplicationInfo` và hỗ trợ `Preferences` (*Cài đặt → Cài đặt chung → CarPlay → Tùy chỉnh*).
-            - **Đã bỏ phím thao tác nhanh (Menu Nhanh nổi)** giúp màn hình 10 inch gọn gàng, không che nội dung.
-            - **Đã bỏ thanh gợi ý từ trong bàn phím**, giữ bàn phím Tiếng Việt Telex cỡ lớn + thanh dấu 1 chạm rộng rãi.
+            ### Điểm sửa lỗi quan trọng ở v1.3.0
+            1. **Bản TrollStore (`.tipa`) — Nâng cấp chuẩn kiến trúc CarTube (`SBStarkCapable`)**:
+               - Ký đầy đủ quyền `SBStarkCapable` + `platform-application` + `UIWindowSceneSessionRoleCarPlay` (thay thế `com.apple.developer.carplay-maps` vốn bị Apple chặn khi không có provisioning profile).
+               - Icon **CarDeck** hiện ngay trên màn hình chính CarPlay không cần Jailbreak → chạm vào là mở thẳng **YouTube toàn màn hình** kèm thanh tìm kiếm Tiếng Việt Telex, Web App Portal và Chế độ lái đêm.
+            2. **Bản Sileo Rootless (`.deb`) — Bổ sung bộ hook `FBSApplicationLibrary` + `_carPlayDeclaration` + Live Scene Host**:
+               - Hook `FBSApplicationLibraryConfiguration.setInstalledApplicationFilter:` và `CARApplication._newApplicationLibrary` để `CarPlay.app` không lọc bỏ YouTube.
+               - Gán trực tiếp `_carPlayDeclaration` (`supportsTemplates = NO`, `supportsMaps = YES`) lên `CARApplicationInfo` / `DBApplicationInfo` và host trực tiếp scene YouTube lên `CADisplay` của CarPlay khi chạm mở.
+               - Thêm mục **Kiểm Tra Trạng Thái CarDeck & YouTube** trong Cài đặt.
 
-            ### Chọn phiên bản phù hợp với iPhone của bạn
-            1. **Bản Sileo Rootless (`.deb`) — Jailbreak Dopamine / palera1n (iOS 15–16):**
-               - Tải `com.di.cardeck_1.2.0_iphoneos-arm64.deb` → mở bằng **Sileo** → Cài đặt → **Respring** → cắm lại CarPlay (hoặc vào *Cài đặt → Cài đặt chung → CarPlay → Xe của bạn → Tùy chỉnh* để kiểm tra YouTube).
-            2. **Bản TrollStore (`.tipa`) — Không cần Jailbreak (iOS 15.0–16.6.1 / 16.7 RC):**
-               - Tải `CarDeck-1.2.0-TrollStore.tipa` → mở bằng **TrollStore** → Install.
+            ### Tải xuống trực tiếp
+            - **TrollStore (không cần Jailbreak):** `CarDeck-1.3.0-TrollStore.tipa`
+            - **Sileo Rootless (Dopamine / palera1n iOS 15–16):** `com.di.cardeck_1.3.0_iphoneos-arm64.deb`

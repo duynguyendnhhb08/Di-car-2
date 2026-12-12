@@ -132,42 +132,79 @@ static UIColor *CDColorFromHex(NSString *hex) {
     [self.view addSubview:bar];
     self.loadingBar = bar;
 
-    [NSLayoutConstraint activateConstraints:@[
-        [wv.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [wv.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [wv.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [wv.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+    // Slim docked top bar (NO floating button over video)
+    UIView *topBar = [[UIView alloc] init];
+    topBar.translatesAutoresizingMaskIntoConstraints = NO;
+    topBar.backgroundColor = [UIColor colorWithRed:0.06 green:0.08 blue:0.12 alpha:1.0];
+    [self.view addSubview:topBar];
 
-        [bar.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+    UIStackView *barStack = [[UIStackView alloc] init];
+    barStack.translatesAutoresizingMaskIntoConstraints = NO;
+    barStack.axis = UILayoutConstraintAxisHorizontal;
+    barStack.spacing = 6.0;
+    barStack.alignment = UIStackViewAlignmentFill;
+    [topBar addSubview:barStack];
+
+    UIButton *backBtn = [self makeDockBtn:@"◀" bg:[UIColor colorWithWhite:1.0 alpha:0.12]];
+    [backBtn.widthAnchor constraintEqualToConstant:44.0].active = YES;
+    [backBtn addTarget:self action:@selector(goBackWeb) forControlEvents:UIControlEventTouchUpInside];
+    [barStack addArrangedSubview:backBtn];
+
+    UIButton *ytHomeBtn = [self makeDockBtn:@"▶ YouTube" bg:[UIColor colorWithRed:0.86 green:0.12 blue:0.15 alpha:1.0]];
+    [ytHomeBtn.widthAnchor constraintEqualToConstant:112.0].active = YES;
+    [ytHomeBtn addTarget:self action:@selector(goYouTubeHome) forControlEvents:UIControlEventTouchUpInside];
+    [barStack addArrangedSubview:ytHomeBtn];
+
+    UIButton *searchBtn = [self makeDockBtn:@"🔍 Tìm (Bàn Phím Tiếng Việt Telex)" bg:[UIColor colorWithWhite:1.0 alpha:0.12]];
+    [searchBtn addTarget:self action:@selector(toggleVietnameseKeyboard) forControlEvents:UIControlEventTouchUpInside];
+    [barStack addArrangedSubview:searchBtn];
+
+    UIButton *portalBtn = [self makeDockBtn:@"⊞ Apps" bg:[UIColor colorWithRed:0.14 green:0.50 blue:0.32 alpha:0.95]];
+    [portalBtn.widthAnchor constraintEqualToConstant:82.0].active = YES;
+    [portalBtn addTarget:self action:@selector(togglePortalOverlay) forControlEvents:UIControlEventTouchUpInside];
+    [barStack addArrangedSubview:portalBtn];
+
+    UIButton *nightBtn = [self makeDockBtn:@"🌙 Đêm" bg:[UIColor colorWithWhite:1.0 alpha:0.14]];
+    [nightBtn.widthAnchor constraintEqualToConstant:78.0].active = YES;
+    [nightBtn addTarget:self action:@selector(toggleNightMode) forControlEvents:UIControlEventTouchUpInside];
+    [barStack addArrangedSubview:nightBtn];
+
+    if (!self.isCarPlayMode) {
+        UIButton *exitBtn = [self makeDockBtn:@"✕ Đóng" bg:[UIColor colorWithWhite:1.0 alpha:0.16]];
+        [exitBtn.widthAnchor constraintEqualToConstant:74.0].active = YES;
+        [exitBtn addTarget:self action:@selector(dismissPreviewSelf) forControlEvents:UIControlEventTouchUpInside];
+        [barStack addArrangedSubview:exitBtn];
+    }
+
+    [NSLayoutConstraint activateConstraints:@[
+        [topBar.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [topBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [topBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [topBar.heightAnchor constraintEqualToConstant:42.0],
+
+        [barStack.leadingAnchor constraintEqualToAnchor:topBar.leadingAnchor constant:8.0],
+        [barStack.trailingAnchor constraintEqualToAnchor:topBar.trailingAnchor constant:-8.0],
+        [barStack.topAnchor constraintEqualToAnchor:topBar.topAnchor constant:4.0],
+        [barStack.bottomAnchor constraintEqualToAnchor:topBar.bottomAnchor constant:-4.0],
+
+        [bar.topAnchor constraintEqualToAnchor:topBar.bottomAnchor],
         [bar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [bar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [bar.heightAnchor constraintEqualToConstant:3.0]
+        [bar.heightAnchor constraintEqualToConstant:3.0],
+
+        [wv.topAnchor constraintEqualToAnchor:topBar.bottomAnchor],
+        [wv.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [wv.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [wv.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
     ]];
+}
 
-    // Preview toolbar only when testing directly on iPhone screen (NOT shown on CarPlay)
-    if (!self.isCarPlayMode) {
-        UIStackView *previewBar = [[UIStackView alloc] init];
-        previewBar.translatesAutoresizingMaskIntoConstraints = NO;
-        previewBar.axis = UILayoutConstraintAxisHorizontal;
-        previewBar.spacing = 6.0;
+- (void)goBackWeb {
+    if ([self.webView canGoBack]) [self.webView goBack];
+}
 
-        UIButton *kbBtn = [self makeDockBtn:@"⌨ Phím Việt" bg:[UIColor colorWithRed:0.15 green:0.40 blue:0.72 alpha:0.90]];
-        [kbBtn addTarget:self action:@selector(toggleVietnameseKeyboard) forControlEvents:UIControlEventTouchUpInside];
-        [kbBtn.widthAnchor constraintEqualToConstant:106.0].active = YES;
-        [previewBar addArrangedSubview:kbBtn];
-
-        UIButton *exitBtn = [self makeDockBtn:@"✕ Đóng" bg:[UIColor colorWithRed:0.10 green:0.12 blue:0.18 alpha:0.90]];
-        [exitBtn addTarget:self action:@selector(dismissPreviewSelf) forControlEvents:UIControlEventTouchUpInside];
-        [exitBtn.widthAnchor constraintEqualToConstant:78.0].active = YES;
-        [previewBar addArrangedSubview:exitBtn];
-
-        [self.view addSubview:previewBar];
-        [NSLayoutConstraint activateConstraints:@[
-            [previewBar.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8.0],
-            [previewBar.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-12.0],
-            [previewBar.heightAnchor constraintEqualToConstant:34.0]
-        ]];
-    }
+- (void)goYouTubeHome {
+    [self loadURLString:@"https://m.youtube.com"];
 }
 
 - (void)dismissPreviewSelf {

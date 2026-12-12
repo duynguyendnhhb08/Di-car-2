@@ -287,7 +287,15 @@
 			<key>label</key>
 			<string>Áp Dụng &amp; Hệ Thống</string>
 			<key>footerText</key>
-			<string>CarDeck v1.2.0 · Tối ưu riêng cho Suzuki XL7 10 inch (iOS 15–16 Rootless).</string>
+			<string>CarDeck v1.3.0 · Tối ưu riêng cho Suzuki XL7 10 inch (iOS 15–16 Rootless).</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>action</key>
+			<string>showDiagnosticStatus</string>
+			<key>label</key>
+			<string>Kiểm Tra Trạng Thái CarDeck &amp; YouTube</string>
 		</dict>
 		<dict>
 			<key>cell</key>

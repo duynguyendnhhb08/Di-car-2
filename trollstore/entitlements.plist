@@ -2,15 +2,19 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>application-identifier</key>
-	<string>CARDECK001.com.di.cardeck.trollstore</string>
-	<key>com.apple.developer.carplay-maps</key>
+	<key>SBStarkCapable</key>
 	<true/>
-	<key>com.apple.developer.carplay-audio</key>
+	<key>com.apple.runningboard.assertions.webkit</key>
 	<true/>
-	<key>com.apple.springboard.opensensitiveurl</key>
+	<key>com.apple.multitasking.systemappassertions</key>
 	<true/>
-	<key>com.apple.frontboard.launchapplications</key>
+	<key>com.apple.backboard.displaybrightness</key>
+	<true/>
+	<key>platform-application</key>
+	<true/>
+	<key>com.apple.private.security.no-container</key>
+	<true/>
+	<key>com.apple.private.security.container-manager</key>
 	<true/>
 </dict>
 </plist>

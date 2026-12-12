@@ -2,7 +2,7 @@ export THEOS_PACKAGE_SCHEME = rootless
 export ARCHS = arm64
 export TARGET = iphone:clang:16.5:15.0
 
-INSTALL_TARGET_PROCESSES = SpringBoard CarPlayApp
+INSTALL_TARGET_PROCESSES = SpringBoard CarPlay
 
 include $(THEOS)/makefiles/common.mk
 
@@ -16,6 +16,7 @@ CarDeck_FILES = \
 	src/CDNightModeOverlay.m \
 	src/CDVietnameseKeyboard.m \
 	src/CDCarPlayPortal.m \
+	src/CDCarPlaySceneHost.m \
 	src/CDCarPlayManager.m
 
 CarDeck_CFLAGS = -fobjc-arc -Isrc -Wno-deprecated-declarations -Wno-unused-variable -Wno-objc-protocol-method-implementation

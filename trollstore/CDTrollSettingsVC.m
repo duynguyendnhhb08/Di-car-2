@@ -38,7 +38,7 @@
 
     UILabel *sub = [[UILabel alloc] init];
     sub.translatesAutoresizingMaskIntoConstraints = NO;
-    sub.text = @"Phiên bản TrollStore v1.2.0 · Không cần Jailbreak\nYouTube, Web App, Phím Việt Telex & Chế Độ Lái Đêm";
+    sub.text = @"Phiên bản TrollStore v1.3.0 · Không cần Jailbreak\nYouTube, Web App, Phím Việt Telex & Chế Độ Lái Đêm";
     sub.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
     sub.textColor = [UIColor colorWithRed:0.55 green:0.84 blue:1.0 alpha:1.0];
     sub.numberOfLines = 2;
@@ -103,7 +103,7 @@
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (section == 4) {
-        return @"CarDeck v1.2.0 (TrollStore) · Cắm cáp hoặc kết nối CarPlay trên Suzuki XL7 rồi mở icon CarDeck ngay trên màn hình xe.";
+        return @"CarDeck v1.3.0 (TrollStore) · Cắm cáp hoặc kết nối CarPlay trên Suzuki XL7 rồi mở icon CarDeck ngay trên màn hình xe.";
     }
     return nil;
 }
